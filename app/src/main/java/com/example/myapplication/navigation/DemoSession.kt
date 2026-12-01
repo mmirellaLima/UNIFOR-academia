@@ -50,6 +50,7 @@ class DemoSession(context: Context) {
             appContext.getSharedPreferences("form_" + it + "Activity", Context.MODE_PRIVATE).edit().clear().apply()
         }
         prefs.edit().clear().putString("name", fullName).putString("registration", studentId)
+            .putString("usuario_nome", fullName).putString("usuario_matricula", studentId)
             .putInt("weight", 65).putInt("height", 170).putBoolean("has_draft", true).apply()
         active = true
         role = AccessRole.STUDENT
@@ -68,9 +69,18 @@ class DemoSession(context: Context) {
         active = true
         configured = true
     }
+    /** Nome e matrícula reais de quem fez login (vêm do Firestore); vazios na conta de demonstração. */
+    val usuarioNome: String get() = prefs.getString("usuario_nome", "").orEmpty()
+    val usuarioMatricula: String get() = prefs.getString("usuario_matricula", "").orEmpty()
+    fun salvarUsuario(nome: String, matricula: String) {
+        prefs.edit().putString("usuario_nome", nome).putString("usuario_matricula", matricula).apply()
+    }
     val displayName: String
-        get() = if (role == AccessRole.ADMIN) "Amanda Alves" else if (configured) "Lucas Vasconcelo" else name
-    val displayRegistration: String get() = if (configured) "2512000" else registration
+        get() = usuarioNome.ifBlank {
+            if (role == AccessRole.ADMIN) "Amanda Alves" else if (configured) "Lucas Vasconcelo" else name
+        }
+    val displayRegistration: String
+        get() = usuarioMatricula.ifBlank { if (configured) "2512000" else registration }
     val displayWeight: Int get() = if (configured) 65 else weight
     val displayHeight: Int get() = if (configured) 170 else height
     fun answer(index: Int, retake: Boolean = false): String =
@@ -92,6 +102,7 @@ class DemoSession(context: Context) {
         set(value) { prefs.edit().putBoolean("review_terms", value).apply() }
     fun logout() {
         active = false
+        prefs.edit().remove("usuario_nome").remove("usuario_matricula").apply()
         com.example.myapplication.auth.AuthRepository.sair()
     }
 }
