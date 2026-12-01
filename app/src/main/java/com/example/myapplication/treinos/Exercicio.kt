@@ -66,6 +66,40 @@ object CatalogoExercicios {
 
     fun porChave(chave: String) = itens.firstOrNull { it.chave == chave }
 
+    /**
+     * Grupo muscular do mapa (`mapa_<grupo>_frente.png` / `mapa_<grupo>_costas.png`) a partir do
+     * texto do foco muscular, ex.: "Quadríceps e glúteos" -> "quadriceps_gluteos". Null se não reconhecer.
+     */
+    fun grupoDoMapa(foco: String): String? {
+        val t = java.text.Normalizer.normalize(foco.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}"), "")
+        return when {
+            "posterior" in t && "glut" in t -> "posterior_gluteos"
+            "posterior" in t || "isquio" in t -> "posterior"
+            "quadr" in t && "glut" in t -> "quadriceps_gluteos"
+            "quadr" in t -> "quadriceps"
+            "glut" in t -> "quadriceps_gluteos"
+            "panturr" in t -> "panturrilha"
+            "peit" in t -> "peito"
+            "bicep" in t -> "biceps"
+            "tricep" in t -> "triceps"
+            "ombro" in t || "deltoid" in t -> "ombros"
+            "costa" in t || "dorsa" in t || "trapez" in t -> "costas"
+            "abdom" in t || "abdominal" in t -> "abdomen"
+            else -> null
+        }
+    }
+
+    /** Par (frente, costas) de drawables do mapa muscular, ou null se não houver mapa para esse foco. */
+    fun mapaMuscular(context: Context, foco: String): Pair<Int, Int>? {
+        val grupo = grupoDoMapa(foco) ?: return null
+        @Suppress("DiscouragedApi")
+        fun id(lado: String) = context.resources.getIdentifier("mapa_${grupo}_$lado", "drawable", context.packageName)
+        val frente = id("frente")
+        val costas = id("costas")
+        return if (frente != 0 && costas != 0) frente to costas else null
+    }
+
     /** Drawable da foto do exercício, ou um ícone genérico se a foto ainda não foi adicionada. */
     fun imagem(context: Context, chave: String): Int {
         @Suppress("DiscouragedApi")

@@ -40,3 +40,15 @@ As 11 imagens novas foram geradas no Gemini (01/12/2026) com esse prompt e reduz
 
 Para incluir um exercício novo no catálogo, adicione uma linha em `CatalogoExercicios.itens`
 (chave, nome, foco muscular padrão) e a imagem `ex_<chave>.png`.
+
+## Mapas do foco muscular
+
+Na tela do exercício, o "Foco Muscular" mostra o corpo de frente e de costas com o músculo em vermelho
+(`mapa_<grupo>_frente.png` e `mapa_<grupo>_costas.png`, 300×450, fundo transparente). O grupo vem do
+texto do foco muscular (`CatalogoExercicios.grupoDoMapa`): peito, biceps, triceps, ombros, costas,
+abdomen, quadriceps, quadriceps_gluteos, posterior, posterior_gluteos e panturrilha.
+Gerados no Gemini como uma imagem com as duas vistas lado a lado ("mapa muscular… DUAS figuras do mesmo
+homem em pé, frente à esquerda e costas à direita… somente <músculo> em vermelho alaranjado") e depois
+divididos ao meio, com o fundo branco removido.
+
+As fotos `ex_*.png` têm 512×512 (as 3 antigas, de 64×64, foram refeitas no mesmo estilo).
