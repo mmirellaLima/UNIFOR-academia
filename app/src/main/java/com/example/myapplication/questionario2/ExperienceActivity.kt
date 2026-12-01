@@ -37,11 +37,24 @@ class ExperienceActivity : CadastroActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onRemoteAnswerRestored() {
+        selectedChoice = when {
+            findViewById<MaterialButton>(R.id.q2_experience_yes).isChecked -> R.id.q2_experience_yes
+            findViewById<MaterialButton>(R.id.q2_experience_no).isChecked -> R.id.q2_experience_no
+            else -> -1
+        }
+    }
+
     override fun onAnswerConfirmed() {
+        startActivity(Intent(this, InjuryActivity::class.java))
+    }
+
+    override fun validateAnswer(): Boolean {
         if (selectedChoice == -1) {
             Toast.makeText(this, R.string.q2_select_experience, Toast.LENGTH_SHORT).show()
+            return false
         } else {
-            startActivity(Intent(this, InjuryActivity::class.java))
+            return true
         }
     }
 }

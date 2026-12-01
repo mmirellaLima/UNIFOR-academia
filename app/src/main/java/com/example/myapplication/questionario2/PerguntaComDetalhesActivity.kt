@@ -54,15 +54,28 @@ abstract class PerguntaComDetalhesActivity : CadastroActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    override fun onAnswerConfirmed() {
+    override fun onRemoteAnswerRestored() {
+        selectedChoice = when {
+            findViewById<MaterialButton>(yesButtonId).isChecked -> yesButtonId
+            findViewById<MaterialButton>(noButtonId).isChecked -> noButtonId
+            else -> -1
+        }
+        atualizarResposta()
+    }
+
+    override fun onAnswerConfirmed() = abrirProximaTela()
+
+    override fun validateAnswer(): Boolean {
         val input = findViewById<EditText>(detailInputId)
         if (selectedChoice == -1) {
             Toast.makeText(this, R.string.q2_select_experience, Toast.LENGTH_SHORT).show()
+            return false
         } else if (selectedChoice == yesButtonId && input.text.isNullOrBlank()) {
             input.error = getString(detailError)
             input.requestFocus()
+            return false
         } else {
-            abrirProximaTela()
+            return true
         }
     }
 }
