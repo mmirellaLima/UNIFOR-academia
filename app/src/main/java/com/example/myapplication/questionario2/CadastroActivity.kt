@@ -31,6 +31,12 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
     protected open val otherError = R.string.q2_describe_source
     protected abstract fun onAnswerConfirmed()
     protected open fun onRemoteAnswerRestored() = Unit
+    protected val reviewing get() = intent.getBooleanExtra(AppNavigation.EXTRA_RETAKE, false)
+
+    protected fun abrirEtapa(destination: Class<*>) {
+        startActivity(android.content.Intent(this, destination)
+            .putExtra(AppNavigation.EXTRA_RETAKE, reviewing))
+    }
 
     private val repository by lazy { Questionario2Repository() }
     private var uid: String? = null
@@ -234,19 +240,15 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
         editor.apply()
     }
 
-    private fun resourceKey(id: Int): String? =
-        if (id == View.NO_ID) null else runCatching { resources.getResourceEntryName(id) }.getOrNull()
-
     private fun persistDraft() {
         if (!ready || !mesmaConta()) return
         val editor = draft.edit()
         fun save(view: View) {
-            if (view is EditText || view is CompoundButton) {
-                resourceKey(view.id)?.let { key ->
-                    when (view) {
-                        is EditText -> editor.putString("text_$key", view.text.toString())
-                        is CompoundButton -> editor.putBoolean("checked_$key", view.isChecked)
-                    }
+            val key = nomeRecurso(view)
+            if (key != null) {
+                when (view) {
+                    is EditText -> editor.putString("text_$key", view.text.toString())
+                    is CompoundButton -> editor.putBoolean("checked_$key", view.isChecked)
                 }
             }
             if (view is ViewGroup) for (i in 0 until view.childCount) save(view.getChildAt(i))
@@ -257,16 +259,20 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
     }
 
     private fun restoreDraft(view: View) {
-        if (view is EditText || view is CompoundButton) {
-            resourceKey(view.id)?.let { key ->
-                when (view) {
-                    is EditText -> if (draft.contains("text_$key")) view.setText(draft.getString("text_$key", ""))
-                    is CompoundButton -> if (draft.contains("checked_$key")) view.isChecked = draft.getBoolean("checked_$key", false)
-                }
+        val key = nomeRecurso(view)
+        if (key != null) {
+            when (view) {
+                is EditText -> if (draft.contains("text_$key")) view.setText(draft.getString("text_$key", ""))
+                is CompoundButton -> if (draft.contains("checked_$key")) view.isChecked = draft.getBoolean("checked_$key", false)
             }
         }
         if (view is ViewGroup) for (i in 0 until view.childCount) restoreDraft(view.getChildAt(i))
     }
+
+    // TextInputLayout cria filhos com IDs gerados, que não existem nos recursos XML.
+    private fun nomeRecurso(view: View): String? = try {
+        if (view.id == View.NO_ID) null else resources.getResourceEntryName(view.id)
+    } catch (_: android.content.res.Resources.NotFoundException) { null }
 
     override fun onResume() {
         super.onResume()
@@ -274,7 +280,7 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
             Toast.makeText(this, R.string.q2_account_changed, Toast.LENGTH_LONG).show()
             finish(); return
         }
-        if (mesmaConta()) DemoSession(this).step = when (this) {
+        if (mesmaConta() && !reviewing) DemoSession(this).step = when (this) {
             is Questionario2Activity -> SetupStep.SOURCE
             is ReasonActivity -> SetupStep.REASON
             is FrequencyActivity -> SetupStep.FREQUENCY

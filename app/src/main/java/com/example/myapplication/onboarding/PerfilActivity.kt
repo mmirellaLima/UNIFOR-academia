@@ -7,6 +7,13 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import android.widget.ImageView
+import com.example.myapplication.perfil.FotoPerfilViewModel
+import com.google.android.material.snackbar.Snackbar
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -18,6 +25,11 @@ import com.example.myapplication.navigation.*
 import com.example.myapplication.progresso.ProgressoRepository
 
 class PerfilActivity : com.example.myapplication.BaseActivity() {
+    private val foto by viewModels<FotoPerfilViewModel>()
+    private var mensagemFoto: Snackbar? = null
+    private val escolherFoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) foto.salvar(uri)
+    }
 
     private lateinit var layoutVazio: View
     private lateinit var layoutLista: View
@@ -63,11 +75,57 @@ class PerfilActivity : com.example.myapplication.BaseActivity() {
             findViewById<View>(it).setOnClickListener { AppNavigation.workouts(this) }
         }
         findViewById<View>(R.id.ob_button_add_avatar).setOnClickListener {
-            AppNavigation.pending(this, PendingDestination.PERSONAL_DATA)
+            selecionarFoto()
+        }
+        findViewById<View>(R.id.ob_avatar_container).apply {
+            contentDescription = getString(R.string.perfil_foto_change)
+            isFocusable = true
+            setOnClickListener { selecionarFoto() }
         }
         findViewById<View>(R.id.ob_button_salvar).setOnClickListener { AppNavigation.home(this) }
 
         LegacyNavigation.bind(this, 4)
+    }
+
+    private fun selecionarFoto() {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+            Snackbar.make(findViewById(R.id.flow_profile_root), R.string.perfil_foto_login, Snackbar.LENGTH_LONG).show()
+        } else if (!foto.estado.ocupado) {
+            escolherFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        foto.observar = ::renderFoto
+        renderFoto(foto.estado)
+        foto.carregar()
+    }
+
+    private fun renderFoto(estado: FotoPerfilViewModel.Estado) {
+        val avatar = findViewById<ImageView>(R.id.ob_profile_avatar)
+        if (estado.foto == null) avatar.setImageResource(R.drawable.ob_ic_avatar_placeholder)
+        else avatar.setImageDrawable(RoundedBitmapDrawableFactory.create(resources, estado.foto).apply { isCircular = true })
+        findViewById<View>(R.id.ob_button_add_avatar).isEnabled = !estado.ocupado
+        findViewById<View>(R.id.ob_avatar_container).apply {
+            isEnabled = !estado.ocupado
+            contentDescription = getString(if (estado.ocupado) R.string.perfil_foto_loading else R.string.perfil_foto_change)
+        }
+        findViewById<View>(R.id.ob_foto_progress).visibility = if (estado.ocupado) View.VISIBLE else View.GONE
+        estado.mensagem?.let { mensagem ->
+            mensagemFoto?.dismiss()
+            mensagemFoto = Snackbar.make(findViewById(R.id.flow_profile_root), mensagem, Snackbar.LENGTH_LONG).apply {
+                if (mensagem == R.string.perfil_foto_load_error) setAction(R.string.q2_retry) { foto.carregar() }
+                show()
+            }
+            foto.mensagemExibida()
+        }
+    }
+
+    override fun onStop() {
+        foto.observar = null
+        mensagemFoto?.dismiss()
+        super.onStop()
     }
 
     override fun onResume() {

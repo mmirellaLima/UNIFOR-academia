@@ -69,6 +69,13 @@
                             android:layout_gravity="center"
                             android:contentDescription="Foto de perfil"
                             android:src="@drawable/ob_ic_avatar_placeholder" />
+                        <ProgressBar
+                            android:id="@+id/ob_foto_progress"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_gravity="center"
+                            android:visibility="gone"
+                            android:importantForAccessibility="no" />
                         <ImageView
                             android:id="@+id/ob_button_add_avatar"
                             android:layout_width="30dp"

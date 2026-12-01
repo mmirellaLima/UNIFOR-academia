@@ -1,0 +1,11 @@
+<resources>
+    <string name="perfil_foto_login">Entre na sua conta para adicionar uma foto.</string>
+    <string name="perfil_foto_loading">Carregando foto…</string>
+    <string name="perfil_foto_change">Alterar foto de perfil</string>
+    <string name="perfil_foto_saved">Foto de perfil salva.</string>
+    <string name="perfil_foto_load_error">Não foi possível carregar a foto. Toque em Tentar novamente.</string>
+    <string name="perfil_foto_save_error">Não foi possível salvar a foto. Confira sua conexão e tente novamente.</string>
+    <string name="perfil_review_title">Refazer questionário?</string>
+    <string name="perfil_review_message">Você vai revisar as perguntas de saúde e depois as do questionário 2. As respostas do questionário 2 são atualizadas conforme você avança.</string>
+    <string name="perfil_review_start">Começar</string>
+</resources>

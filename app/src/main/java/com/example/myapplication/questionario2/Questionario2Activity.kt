@@ -2,7 +2,6 @@ package com.example.myapplication.questionario2
 
 import com.example.myapplication.R
 
-import android.content.Intent
 
 class Questionario2Activity : CadastroActivity() {
     override val screenLayout = R.layout.q2_activity_main
@@ -10,6 +9,6 @@ class Questionario2Activity : CadastroActivity() {
         R.id.q2_option_youtube, R.id.q2_option_referral, R.id.q2_option_google, R.id.q2_option_other)
 
     override fun onAnswerConfirmed() {
-        startActivity(Intent(this, ReasonActivity::class.java))
+        abrirEtapa(ReasonActivity::class.java)
     }
 }

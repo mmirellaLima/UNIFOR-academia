@@ -53,7 +53,8 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         fun continuar() {
             if (reviewing) {
                 session.completeHealthReview()
-                AppNavigation.finishReview(this)
+                startActivity(Intent(this, com.example.myapplication.questionario2.Questionario2Activity::class.java)
+                    .putExtra(AppNavigation.EXTRA_RETAKE, true))
             } else {
                 session.termsAccepted = true
                 AppNavigation.setup(this, SetupStep.SOURCE)

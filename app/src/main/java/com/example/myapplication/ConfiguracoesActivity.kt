@@ -29,7 +29,14 @@ class ConfiguracoesActivity : BaseActivity() {
         findViewById<View>(R.id.btnNotificacoes).setOnClickListener {
             startActivity(android.content.Intent(this, NotificacoesActivity::class.java))
         }
-        findViewById<View>(R.id.btnQuestionario).setOnClickListener { AppNavigation.reviewHealth(this) }
+        findViewById<View>(R.id.btnQuestionario).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.perfil_review_title)
+                .setMessage(R.string.perfil_review_message)
+                .setNegativeButton(R.string.flow_cancel, null)
+                .setPositiveButton(R.string.perfil_review_start) { _, _ -> AppNavigation.reviewHealth(this) }
+                .show()
+        }
         findViewById<View>(R.id.btnSair).setOnClickListener { AppNavigation.confirmLogout(this) }
         LegacyNavigation.bind(this, 4)
 

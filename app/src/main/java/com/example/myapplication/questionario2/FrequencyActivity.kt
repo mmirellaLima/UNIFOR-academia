@@ -2,7 +2,6 @@ package com.example.myapplication.questionario2
 
 import com.example.myapplication.R
 
-import android.content.Intent
 
 class FrequencyActivity : CadastroActivity() {
     override val screenLayout = R.layout.q2_activity_frequency
@@ -13,6 +12,6 @@ class FrequencyActivity : CadastroActivity() {
     override val selectionError = R.string.q2_select_frequency
 
     override fun onAnswerConfirmed() {
-        startActivity(Intent(this, InactivityActivity::class.java))
+        abrirEtapa(InactivityActivity::class.java)
     }
 }
