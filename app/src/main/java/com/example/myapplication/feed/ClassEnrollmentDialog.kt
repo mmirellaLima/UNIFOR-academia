@@ -14,19 +14,14 @@ import com.example.myapplication.R
 
 class ClassEnrollmentDialog : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val key = requireArguments().getString("class_key")
-        val leaving = requireArguments().getBoolean("leaving")
-        val isPilates = key == "pilates"
-        require(key == "jiu" || isPilates)
+        val args = requireArguments()
+        val aulaId = args.getString(ARG_ID)!!
+        val leaving = args.getBoolean(ARG_SAINDO)
         val content = requireActivity().layoutInflater.inflate(R.layout.feed_enrollment_dialog, null)
-        content.findViewById<android.widget.ImageView>(R.id.feed_enrollment_photo)
-            .setImageResource(if (isPilates) R.drawable.feed_pilates else R.drawable.feed_jiu_jitsu)
-        content.findViewById<TextView>(R.id.feed_enrollment_class)
-            .setText(if (isPilates) R.string.feed_pilates else R.string.feed_jiu)
-        content.findViewById<TextView>(R.id.feed_enrollment_teacher)
-            .setText(if (isPilates) R.string.feed_pilates_teacher else R.string.feed_jiu_teacher)
-        content.findViewById<TextView>(R.id.feed_enrollment_time)
-            .setText(if (isPilates) R.string.feed_pilates_time else R.string.feed_jiu_time)
+        content.findViewById<android.widget.ImageView>(R.id.feed_enrollment_photo).setImageResource(args.getInt(ARG_FOTO))
+        content.findViewById<TextView>(R.id.feed_enrollment_class).text = args.getString(ARG_NOME)
+        content.findViewById<TextView>(R.id.feed_enrollment_teacher).text = args.getString(ARG_PROFESSOR)
+        content.findViewById<TextView>(R.id.feed_enrollment_time).text = args.getString(ARG_HORARIO)
         content.findViewById<TextView>(R.id.feed_enrollment_title)
             .setText(if (leaving) R.string.feed_confirm_leave else R.string.feed_confirm_enrollment)
         val confirm = content.findViewById<androidx.appcompat.widget.AppCompatButton>(R.id.feed_enrollment_confirm)
@@ -37,13 +32,20 @@ class ClassEnrollmentDialog : DialogFragment() {
         val scale = com.example.myapplication.AcessibilidadePrefs.getEscala(requireContext())
         scaleText(content, scale)
         content.findViewById<View>(R.id.feed_enrollment_cancel).setOnClickListener { dismiss() }
-        content.findViewById<View>(R.id.feed_enrollment_confirm).setOnClickListener { button ->
+        confirm.setOnClickListener { button ->
             button.isEnabled = false
-            requireContext().getSharedPreferences("feed_demo_classes", android.content.Context.MODE_PRIVATE)
-                .edit().putBoolean(key, !leaving).apply()
-            (activity as? FeedActivity)?.onClassEnrollmentChanged()
-            Toast.makeText(requireContext(), if (leaving) R.string.feed_leave_success else R.string.feed_enrollment_success, Toast.LENGTH_SHORT).show()
-            dismiss()
+            val contexto = requireContext().applicationContext
+            val aoTerminar = {
+                Toast.makeText(contexto, if (leaving) R.string.feed_leave_success else R.string.feed_enrollment_success, Toast.LENGTH_SHORT).show()
+                dismissAllowingStateLoss()
+            }
+            val aoFalhar = { mensagem: String ->
+                button.isEnabled = true
+                Toast.makeText(contexto, mensagem, Toast.LENGTH_LONG).show()
+            }
+            // RF09: inscrever ocupa uma vaga; sair devolve a vaga. O feed se atualiza sozinho.
+            if (leaving) com.example.myapplication.aulas.AulasRepository.cancelarInscricao(aulaId, aoTerminar, aoFalhar)
+            else com.example.myapplication.aulas.AulasRepository.inscrever(aulaId, aoTerminar, aoFalhar)
         }
         return AlertDialog.Builder(requireContext()).setView(content).create().apply {
             setCanceledOnTouchOutside(true)
@@ -72,8 +74,22 @@ class ClassEnrollmentDialog : DialogFragment() {
 
     companion object {
         const val TAG = "feed_class_enrollment"
-        fun forClass(key: String, leaving: Boolean = false) = ClassEnrollmentDialog().apply {
-            arguments = Bundle().apply { putString("class_key", key); putBoolean("leaving", leaving) }
+        private const val ARG_ID = "aula_id"
+        private const val ARG_NOME = "nome"
+        private const val ARG_PROFESSOR = "professor"
+        private const val ARG_HORARIO = "horario"
+        private const val ARG_FOTO = "foto"
+        private const val ARG_SAINDO = "saindo"
+
+        fun paraAula(aula: com.example.myapplication.aulas.Aula, saindo: Boolean) = ClassEnrollmentDialog().apply {
+            arguments = Bundle().apply {
+                putString(ARG_ID, aula.id)
+                putString(ARG_NOME, aula.nome)
+                putString(ARG_PROFESSOR, aula.professor)
+                putString(ARG_HORARIO, aula.horario)
+                putInt(ARG_FOTO, aula.foto)
+                putBoolean(ARG_SAINDO, saindo)
+            }
         }
     }
 }
