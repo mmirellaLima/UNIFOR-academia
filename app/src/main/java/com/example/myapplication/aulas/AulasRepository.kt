@@ -28,13 +28,22 @@ data class Aula(
 ) {
     val vagasRestantes: Int get() = (vagas - inscritos.size).coerceAtLeast(0)
 
-    /** Hora de início e duração em minutos a partir de "13h - 14h". */
-    val horaInicio: Int get() = Regex("\\d+").findAll(horario).firstOrNull()?.value?.toIntOrNull() ?: 0
+    /** Hora/minutos de início e duração em minutos a partir de formatos como "13h - 14h" ou "13:30 - 15:00". */
+    val minutosInicio: Int?
+        get() = extrairHorarios(horario).firstOrNull()
+
+    val horaInicio: Int
+        get() = (minutosInicio ?: 0) / 60
+
     val minutos: Int
         get() {
-            val horas = Regex("\\d+").findAll(horario).mapNotNull { it.value.toIntOrNull() }.toList()
-            return if (horas.size >= 2 && horas[1] > horas[0]) (horas[1] - horas[0]) * 60 else 60
+            val horarios = extrairHorarios(horario)
+            return if (horarios.size >= 2 && horarios[1] > horarios[0]) horarios[1] - horarios[0] else 60
         }
+
+    val duracaoTexto: String
+        get() = formatarDuracao(minutos)
+
     val lotada: Boolean get() = inscritos.size >= vagas
     fun inscrito(uid: String?) = uid != null && uid in inscritos
 
@@ -57,6 +66,28 @@ data class Aula(
     companion object {
         const val STATUS_AGENDADA = "Agendada"
         const val STATUS_CANCELADA = "Cancelada"
+
+        private val REGEX_HORARIO = Regex("(\\d{1,2})(?:[:hH](\\d{2}))?")
+
+        /** Extrai horários em minutos desde 00:00 (ex.: "13h - 14h" -> [780, 840], "13:30 - 15:00" -> [810, 900]). */
+        internal fun extrairHorarios(horario: String): List<Int> =
+            REGEX_HORARIO.findAll(horario).mapNotNull { match ->
+                val hora = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                val minuto = match.groupValues[2].toIntOrNull() ?: 0
+                if (hora in 0..23 && minuto in 0..59) hora * 60 + minuto else null
+            }.toList()
+
+        fun formatarDuracao(minutos: Int): String {
+            val total = minutos.coerceAtLeast(0)
+            val horas = total / 60
+            val resto = total % 60
+            return when {
+                total == 60 -> "1 hora"
+                resto == 0 && horas > 1 -> "$horas horas"
+                horas == 0 -> "$resto min"
+                else -> "${horas}h ${resto}min"
+            }
+        }
 
         fun de(doc: DocumentSnapshot): Aula? {
             val nome = doc.getString("nome") ?: return null
@@ -100,7 +131,7 @@ object AulasRepository {
                 return@addSnapshotListener
             }
             val lista = snap?.documents.orEmpty().mapNotNull(Aula::de)
-                .sortedWith(compareBy({ it.data }, { horaInicial(it.horario) }, { it.nome }))
+                .sortedWith(compareBy({ it.data }, { it.minutosInicio ?: Int.MAX_VALUE }, { it.nome }))
             onMudou(lista)
         }
 
@@ -166,9 +197,6 @@ object AulasRepository {
     }
 
     private class ErroAula(msg: String) : Exception(msg)
-
-    /** "13h - 14h" -> 13, para ordenar as aulas do dia. */
-    private fun horaInicial(horario: String) = Regex("\\d+").find(horario)?.value?.toIntOrNull() ?: 99
 
     private fun mensagem(erro: Exception): String {
         val causa = generateSequence<Throwable>(erro) { it.cause }.firstOrNull { it is ErroAula }

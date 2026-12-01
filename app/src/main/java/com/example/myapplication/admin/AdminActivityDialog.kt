@@ -77,7 +77,9 @@ class AdminActivityDialog : AppCompatDialogFragment() {
             time.text = args.getString(ARG_HORARIO)
             val vagas = args.getInt(ARG_VAGAS)
             val inscritos = args.getInt(ARG_INSCRITOS)
+            val minutos = args.getInt(ARG_MINUTOS, 60)
             stats.findViewById<TextView>(R.id.admin_students).text = inscritos.toString()
+            stats.findViewById<TextView>(R.id.admin_duration).text = Aula.formatarDuracao(minutos)
             stats.findViewById<TextView>(R.id.admin_room).text = args.getString(ARG_SALA).orEmpty().ifBlank { "--" }
             teacher.text = args.getString(ARG_PROFESSOR)
             capacity.text = "$inscritos / $vagas Vagas Preenchidas"
@@ -169,14 +171,15 @@ class AdminActivityDialog : AppCompatDialogFragment() {
             return
         }
         botao.isEnabled = false
+        val contexto = requireContext().applicationContext
         AulasRepository.criar(nome, professor, "", requireArguments().getString(ARG_DATA)!!, horario, vagas!!,
             onSucesso = {
-                Toast.makeText(requireContext(), "Aula \"$nome\" criada", Toast.LENGTH_SHORT).show()
-                dismissAllowingStateLoss()
+                Toast.makeText(contexto, "Aula \"$nome\" criada", Toast.LENGTH_SHORT).show()
+                if (isAdded) dismissAllowingStateLoss()
             },
             onErro = { mensagem ->
                 botao.isEnabled = true
-                Toast.makeText(requireContext(), mensagem, Toast.LENGTH_LONG).show()
+                Toast.makeText(contexto, mensagem, Toast.LENGTH_LONG).show()
             })
     }
 
@@ -192,12 +195,13 @@ class AdminActivityDialog : AppCompatDialogFragment() {
             .setMessage("A aula será removida da agenda e os alunos inscritos perdem a vaga. Isso não pode ser desfeito.")
             .setNegativeButton("Voltar", null)
             .setPositiveButton("Cancelar atividade") { _, _ ->
+                val contexto = requireContext().applicationContext
                 AulasRepository.excluir(aulaId,
                     onSucesso = {
-                        context?.let { Toast.makeText(it, "Atividade cancelada", Toast.LENGTH_SHORT).show() }
-                        dismissAllowingStateLoss()
+                        Toast.makeText(contexto, "Atividade cancelada", Toast.LENGTH_SHORT).show()
+                        if (isAdded) dismissAllowingStateLoss()
                     },
-                    onErro = { mensagem -> context?.let { Toast.makeText(it, mensagem, Toast.LENGTH_LONG).show() } })
+                    onErro = { mensagem -> Toast.makeText(contexto, mensagem, Toast.LENGTH_LONG).show() })
             }
             .show()
     }
@@ -255,6 +259,7 @@ class AdminActivityDialog : AppCompatDialogFragment() {
         private const val ARG_SALA = "sala"
         private const val ARG_VAGAS = "vagas"
         private const val ARG_INSCRITOS = "inscritos"
+        private const val ARG_MINUTOS = "minutos"
         private const val ARG_STATUS = "status"
         private const val ARG_DATA = "data"
 
@@ -269,6 +274,7 @@ class AdminActivityDialog : AppCompatDialogFragment() {
                     putString(ARG_SALA, aula.sala)
                     putInt(ARG_VAGAS, aula.vagas)
                     putInt(ARG_INSCRITOS, aula.inscritos.size)
+                    putInt(ARG_MINUTOS, aula.minutos)
                     putString(ARG_STATUS, aula.status)
                 }
             }
