@@ -49,33 +49,55 @@ class TreinoAActivity : BaseActivity() {
         status.text = "Carregando treino..."
         TreinosRepository.carregarMeu(letra, onSucesso = { lista ->
             if (isFinishing || isDestroyed) return@carregarMeu
-            mostrar(lista)
-            if (lista.isEmpty()) status.text = "Nenhum exercício cadastrado neste treino ainda. Fale com o seu instrutor."
-            else status.visibility = View.GONE
+            if (lista.isEmpty()) {
+                mostrar(lista, emptySet())
+                status.text = "Nenhum exercício cadastrado neste treino ainda. Fale com o seu instrutor."
+                return@carregarMeu
+            }
+            // Depois dos exercícios, os concluídos de hoje (o estado fica salvo ao navegar)
+            TreinosRepository.carregarConcluidos(letra, onSucesso = { concluidos ->
+                if (isFinishing || isDestroyed) return@carregarConcluidos
+                mostrar(lista, concluidos)
+                status.visibility = View.GONE
+            }, onErro = {
+                if (isFinishing || isDestroyed) return@carregarConcluidos
+                mostrar(lista, emptySet())
+                status.visibility = View.GONE
+            })
         }, onErro = { mensagem ->
             if (isFinishing || isDestroyed) return@carregarMeu
             status.text = mensagem
         })
     }
 
-    private fun mostrar(exercicios: List<Exercicio>) {
-        val container = findViewById<LinearLayout>(R.id.containerExercicios)
-        container.removeAllViews()
+    private fun mostrar(exercicios: List<Exercicio>, concluidos: Set<String>) {
+        val pendentes = findViewById<LinearLayout>(R.id.containerExercicios)
+        val feitos = findViewById<LinearLayout>(R.id.containerConcluidos)
+        pendentes.removeAllViews()
+        feitos.removeAllViews()
         val inflater = LayoutInflater.from(this)
         exercicios.forEach { ex ->
-            val card = inflater.inflate(R.layout.item_exercicio_treino, container, false)
+            val concluido = ex.nome in concluidos
+            val destino = if (concluido) feitos else pendentes
+            val card = inflater.inflate(R.layout.item_exercicio_treino, destino, false)
             card.findViewById<ImageView>(R.id.imgExercicioItem)
                 .setImageResource(CatalogoExercicios.imagem(this, ex.imagem))
             card.findViewById<TextView>(R.id.tvNomeExercicioItem).text = ex.nome
             card.findViewById<TextView>(R.id.tvSetsItem).text = "${ex.series} sets"
-            card.setOnClickListener { abrirExercicio(ex) }
-            container.addView(card)
+            if (concluido) card.alpha = 0.5f
+            card.setOnClickListener { abrirExercicio(ex, concluido) }
+            destino.addView(card)
         }
+        val temConcluidos = feitos.childCount > 0
+        findViewById<View>(R.id.tvConcluidosTitulo).visibility = if (temConcluidos) View.VISIBLE else View.GONE
+        feitos.visibility = if (temConcluidos) View.VISIBLE else View.GONE
     }
 
-    private fun abrirExercicio(ex: Exercicio) {
+    private fun abrirExercicio(ex: Exercicio, concluido: Boolean) {
         startActivity(
             Intent(this, ExercicioSeletActivity::class.java)
+                .putExtra("letra", letra)
+                .putExtra("concluido", concluido)
                 .putExtra("nome", ex.nome)
                 .putExtra("imagem", ex.imagem)
                 .putExtra("series", ex.series)

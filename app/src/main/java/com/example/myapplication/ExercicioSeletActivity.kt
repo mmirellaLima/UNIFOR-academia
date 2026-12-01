@@ -49,7 +49,30 @@ class ExercicioSeletActivity : BaseActivity() {
         }
 
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
-        findViewById<View>(R.id.button2).setOnClickListener { finish() }
+        // Concluído (RF10.7 a 10.9): salva no Firestore; se já estava concluído, desfaz.
+        val botao = findViewById<android.widget.Button>(R.id.button2)
+        val letra = intent.getStringExtra("letra")
+        val jaConcluido = intent.getBooleanExtra("concluido", false)
+        if (jaConcluido) botao.text = "Desfazer conclusão"
+        botao.setOnClickListener {
+            if (letra == null || nome == null) {
+                finish()
+                return@setOnClickListener
+            }
+            botao.isEnabled = false
+            com.example.myapplication.treinos.TreinosRepository.marcarConcluido(letra, nome, !jaConcluido,
+                onSucesso = {
+                    android.widget.Toast.makeText(
+                        this, if (jaConcluido) "Exercício desmarcado" else "Exercício concluído!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    finish()
+                },
+                onErro = { mensagem ->
+                    botao.isEnabled = true
+                    android.widget.Toast.makeText(this, mensagem, android.widget.Toast.LENGTH_LONG).show()
+                })
+        }
 
         com.example.myapplication.navigation.LegacyNavigation.bind(this, 3)
     }

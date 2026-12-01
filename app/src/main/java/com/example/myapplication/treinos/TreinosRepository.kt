@@ -76,6 +76,48 @@ object TreinosRepository {
             .addOnFailureListener { onErro(mensagem(it)) }
     }
 
+    // ---- Exercícios concluídos (RF10.7 a 10.9) ----
+    // users/{uid}/execucoes/{yyyy-MM-dd}_{letra}: { letra, data, concluidos: [nomes], atualizadoEm }
+
+    private fun hoje(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    private fun execucaoDeHoje(letra: String) = FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+        db.collection("users").document(uid).collection("execucoes").document("${hoje()}_$letra")
+    }
+
+    /** Nomes dos exercícios que o aluno logado já concluiu hoje neste treino. */
+    fun carregarConcluidos(letra: String, onSucesso: (Set<String>) -> Unit, onErro: (String) -> Unit) {
+        val ref = execucaoDeHoje(letra) ?: return onSucesso(emptySet())
+        ref.get()
+            .addOnSuccessListener { doc ->
+                onSucesso((doc.get("concluidos") as? List<*>).orEmpty().filterIsInstance<String>().toSet())
+            }
+            .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
+    fun marcarConcluido(
+        letra: String,
+        nomeExercicio: String,
+        concluido: Boolean,
+        onSucesso: () -> Unit,
+        onErro: (String) -> Unit
+    ) {
+        val ref = execucaoDeHoje(letra) ?: return onErro("Faça login para registrar seus treinos.")
+        ref.set(
+            mapOf(
+                "letra" to letra,
+                "data" to hoje(),
+                "concluidos" to if (concluido) FieldValue.arrayUnion(nomeExercicio)
+                else FieldValue.arrayRemove(nomeExercicio),
+                "atualizadoEm" to FieldValue.serverTimestamp()
+            ),
+            com.google.firebase.firestore.SetOptions.merge()
+        )
+            .addOnSuccessListener { onSucesso() }
+            .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
     private fun mensagem(erro: Exception): String = when {
         erro is FirebaseNetworkException -> "Sem conexão com a internet. Tente novamente."
         erro is FirebaseFirestoreException && erro.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->

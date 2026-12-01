@@ -212,6 +212,27 @@
                     android:textColor="@color/cinza_avatar"
                     android:textSize="14sp" />
 
+                <TextView
+                    android:id="@+id/tvConcluidosTitulo"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="Concluídos"
+                    android:textColor="@android:color/white"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- Exercícios concluídos hoje (mesmo card, com transparência) -->
+                <LinearLayout
+                    android:id="@+id/containerConcluidos"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
             </LinearLayout>
         </ScrollView>
     </androidx.constraintlayout.widget.ConstraintLayout>
