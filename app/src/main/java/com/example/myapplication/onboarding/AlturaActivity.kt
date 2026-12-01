@@ -57,7 +57,13 @@ class AlturaActivity : com.example.myapplication.BaseActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
         findViewById<AppCompatButton>(R.id.ob_button_avancar).setOnClickListener {
-            DemoSession(this).height = selectedHeightCm
+            val session = DemoSession(this)
+            session.height = selectedHeightCm
+            com.example.myapplication.saude.Questionario1Repository.salvarMedidasIniciais(
+                idade = session.age,
+                peso = session.weight.toDouble(),
+                alturaCm = selectedHeightCm
+            )
             AppNavigation.setup(this, SetupStep.INTRO)
         }
     }

@@ -29,7 +29,10 @@ class DemoSession(context: Context) {
         set(value) { prefs.edit().putInt("age", value).apply() }
     var weight: Int
         get() = prefs.getInt("weight", 65)
-        set(value) { prefs.edit().putInt("weight", value).apply() }
+        set(value) { prefs.edit().putInt("weight", value).putFloat("weight_decimal", value.toFloat()).apply() }
+    var weightDecimal: Double
+        get() = if (prefs.contains("weight_decimal")) prefs.getFloat("weight_decimal", weight.toFloat()).toDouble() else weight.toDouble()
+        set(value) { prefs.edit().putFloat("weight_decimal", value.toFloat()).putInt("weight", kotlin.math.round(value).toInt()).apply() }
     var height: Int
         get() = prefs.getInt("height", 170)
         set(value) { prefs.edit().putInt("height", value).apply() }
@@ -81,8 +84,9 @@ class DemoSession(context: Context) {
         }
     val displayRegistration: String
         get() = usuarioMatricula.ifBlank { if (configured) "2512000" else registration }
-    val displayWeight: Int get() = if (configured) 65 else weight
-    val displayHeight: Int get() = if (configured) 170 else height
+    val displayWeight: Int get() = weight
+    val displayWeightDecimal: Double get() = weightDecimal
+    val displayHeight: Int get() = height
     fun answer(index: Int, retake: Boolean = false): String =
         prefs.getString("${if (retake) "review" else "health"}_$index", "").orEmpty()
     fun saveAnswer(index: Int, value: String, retake: Boolean = false) {
@@ -102,7 +106,8 @@ class DemoSession(context: Context) {
         set(value) { prefs.edit().putBoolean("review_terms", value).apply() }
     fun logout() {
         active = false
-        prefs.edit().remove("usuario_nome").remove("usuario_matricula").apply()
+        prefs.edit().remove("usuario_nome").remove("usuario_matricula")
+            .remove("weight").remove("weight_decimal").remove("height").apply()
         com.example.myapplication.auth.AuthRepository.sair()
     }
 }
