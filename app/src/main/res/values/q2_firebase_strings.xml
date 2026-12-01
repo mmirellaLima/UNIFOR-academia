@@ -1,0 +1,14 @@
+<resources>
+    <string name="q2_loading_cloud">Carregando…</string>
+    <string name="q2_saving_cloud">Salvando…</string>
+    <string name="q2_retry">Tentar novamente</string>
+    <string name="q2_login_action">Entrar</string>
+    <string name="q2_cloud_login">Entre na sua conta para carregar e salvar o questionário.</string>
+    <string name="q2_account_changed">A conta mudou. Abra o questionário novamente.</string>
+    <string name="q2_load_error">Não foi possível carregar suas respostas. Confira a conexão e tente novamente.</string>
+    <string name="q2_save_error">Não foi possível salvar no Firebase. Seu rascunho continua neste aparelho.</string>
+    <string name="q2_save_timeout">O envio ainda não foi confirmado. Seu rascunho foi mantido; confira a conexão e tente novamente.</string>
+    <string name="q2_cloud_permission">Sua conta não tem permissão para acessar estas respostas. Confira as regras do Firestore.</string>
+    <string name="q2_invalid_response">Confira a resposta antes de continuar.</string>
+    <string name="q2_incomplete_cloud">Ainda faltam respostas. Volte e responda todas as etapas antes de concluir.</string>
+</resources>

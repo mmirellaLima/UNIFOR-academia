@@ -45,7 +45,24 @@ class HabitsActivity : CadastroActivity() {
         super.onSaveInstanceState(outState)
     }
 
+    override fun onRemoteAnswerRestored() {
+        smokingChoice = when {
+            findViewById<MaterialButton>(R.id.q2_smoking_yes).isChecked -> R.id.q2_smoking_yes
+            findViewById<MaterialButton>(R.id.q2_smoking_no).isChecked -> R.id.q2_smoking_no
+            else -> -1
+        }
+        alcoholChoice = when {
+            findViewById<MaterialButton>(R.id.q2_alcohol_yes).isChecked -> R.id.q2_alcohol_yes
+            findViewById<MaterialButton>(R.id.q2_alcohol_no).isChecked -> R.id.q2_alcohol_no
+            else -> -1
+        }
+    }
+
     override fun onAnswerConfirmed() {
+        startActivity(Intent(this, SurgeryActivity::class.java))
+    }
+
+    override fun validateAnswer(): Boolean {
         val message = when {
             smokingChoice == -1 -> R.string.q2_select_smoking
             alcoholChoice == -1 -> R.string.q2_select_alcohol
@@ -53,8 +70,9 @@ class HabitsActivity : CadastroActivity() {
         }
         if (message != null) {
             Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+            return false
         } else {
-            startActivity(Intent(this, SurgeryActivity::class.java))
+            return true
         }
     }
 }
