@@ -6,14 +6,16 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.myapplication.navigation.AppNavigation
-import com.example.myapplication.navigation.PendingDestination
 
 class NotificacoesActivity : BaseActivity() {
+
+    // true enquanto a tela aplica os valores vindos do Firestore (evita regravar o que acabou de ler)
+    private var aplicandoRemoto = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -26,10 +28,22 @@ class NotificacoesActivity : BaseActivity() {
             insets
         }
 
-        // Preferência salva só no aparelho. TODO backend: sincronizar com o servidor.
+        // Cache local (abre rápido) + sincronização com o Firestore
         val prefs = getSharedPreferences("notificacoes", MODE_PRIVATE)
-        configurarSwitch(findViewById(R.id.swAtualizacoes), "atualizacoes", true, prefs)
-        configurarSwitch(findViewById(R.id.swComunicados), "comunicados", false, prefs)
+        val swAtualizacoes = findViewById<SwitchCompat>(R.id.swAtualizacoes)
+        val swComunicados = findViewById<SwitchCompat>(R.id.swComunicados)
+        configurarSwitch(swAtualizacoes, "atualizacoes", true, prefs)
+        configurarSwitch(swComunicados, "comunicados", true, prefs)
+
+        // O que estiver salvo na conta vale mais que o cache do aparelho
+        NotificacoesRepository.carregar { remoto ->
+            if (remoto == null || isFinishing || isDestroyed) return@carregar
+            remoto.forEach { (chave, valor) -> prefs.edit().putBoolean(chave, valor).apply() }
+            aplicandoRemoto = true
+            remoto["atualizacoes"]?.let { swAtualizacoes.isChecked = it }
+            remoto["comunicados"]?.let { swComunicados.isChecked = it }
+            aplicandoRemoto = false
+        }
 
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
         findViewById<View>(R.id.btnFonte).setOnClickListener { abrirMenuAcessibilidade() }
@@ -56,7 +70,9 @@ class NotificacoesActivity : BaseActivity() {
         sw.thumbTintList = ColorStateList.valueOf(Color.WHITE)
         sw.isChecked = prefs.getBoolean(chave, padrao)
         sw.setOnCheckedChangeListener { _, marcado ->
+            if (aplicandoRemoto) return@setOnCheckedChangeListener
             prefs.edit().putBoolean(chave, marcado).apply()
+            NotificacoesRepository.salvar(chave, marcado)
         }
     }
 }
