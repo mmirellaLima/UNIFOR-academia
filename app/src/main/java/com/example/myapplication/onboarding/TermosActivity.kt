@@ -9,12 +9,14 @@ import android.text.Html
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatCheckBox
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.example.myapplication.saude.Questionario1Repository
 
 class TermosActivity : com.example.myapplication.BaseActivity() {
 
@@ -46,15 +48,50 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         // Only a user click advances the preview; restoring the checkbox must not open another screen.
         val reviewing = intent.getBooleanExtra(AppNavigation.EXTRA_RETAKE, false)
         val session = DemoSession(this)
+        var salvando = false
         if (savedInstanceState == null) checkbox.isChecked = if (reviewing) session.reviewTerms else session.termsAccepted
+        fun continuar() {
+            if (reviewing) {
+                session.completeHealthReview()
+                AppNavigation.finishReview(this)
+            } else {
+                session.termsAccepted = true
+                AppNavigation.setup(this, SetupStep.SOURCE)
+            }
+        }
         fun advanceFromTerms() {
-                if (reviewing) {
-                    session.completeHealthReview()
-                    AppNavigation.finishReview(this)
-                } else {
-                    session.termsAccepted = true
-                    AppNavigation.setup(this, SetupStep.SOURCE)
+            if (salvando) return
+            val respostas = List(Questionario1Repository.TOTAL_PERGUNTAS) { i ->
+                session.answer(i, reviewing).ifBlank { session.answer(i, retake = false) }
+            }
+            if (!Questionario1Repository.usuarioLogado()) {
+                continuar()
+                return
+            }
+            salvando = true
+            checkbox.isEnabled = false
+            Questionario1Repository.concluir(
+                respostas = respostas,
+                termosAceitos = true,
+                idade = if (!reviewing) session.age else null,
+                peso = if (!reviewing) session.weight.toDouble() else null,
+                alturaCm = if (!reviewing) session.height else null,
+                onSucesso = {
+                    salvando = false
+                    if (!isDestroyed) {
+                        checkbox.isEnabled = true
+                        continuar()
+                    }
+                },
+                onErro = { mensagem ->
+                    salvando = false
+                    if (!isDestroyed) {
+                        checkbox.isEnabled = true
+                        checkbox.isChecked = false
+                        Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show()
+                    }
                 }
+            )
         }
         checkbox.setOnClickListener {
             if (reviewing) session.reviewTerms = checkbox.isChecked

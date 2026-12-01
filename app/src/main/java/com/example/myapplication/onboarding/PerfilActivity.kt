@@ -15,6 +15,7 @@ import com.example.myapplication.ObjetivosActivity
 import com.example.myapplication.ObjetivosRepository
 import com.example.myapplication.R
 import com.example.myapplication.navigation.*
+import com.example.myapplication.progresso.ProgressoRepository
 
 class PerfilActivity : com.example.myapplication.BaseActivity() {
 
@@ -39,13 +40,7 @@ class PerfilActivity : com.example.myapplication.BaseActivity() {
             insets
         }
 
-        val session = DemoSession(this)
-        findViewById<TextView>(R.id.ob_user_name).text = session.displayName
-        findViewById<TextView>(R.id.ob_user_birthdate).text = session.displayRegistration
-        findViewById<TextView>(R.id.ob_text_peso_value).text = getString(R.string.flow_weight, session.displayWeight)
-        findViewById<TextView>(R.id.ob_text_altura_value).text = getString(
-            R.string.ob_altura_selected_value, AlturaActivity.formatHeight(session.displayHeight)
-        )
+        renderDadosPerfil()
 
         layoutVazio = findViewById(R.id.layout_objetivo_vazio)
         layoutLista = findViewById(R.id.layout_objetivos_lista)
@@ -77,13 +72,34 @@ class PerfilActivity : com.example.myapplication.BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        renderDadosPerfil()
         renderObjectives()
+        ProgressoRepository.carregarPerfilMedidas(onSucesso = { perfil ->
+            if (perfil != null && !isDestroyed) {
+                val session = DemoSession(this)
+                if (perfil.nome.isNotBlank()) session.salvarUsuario(perfil.nome, perfil.matricula)
+                if (perfil.peso != null && perfil.peso > 0.0) session.weightDecimal = perfil.peso
+                if (perfil.alturaCm != null && perfil.alturaCm > 0) session.height = perfil.alturaCm
+                renderDadosPerfil()
+            }
+        })
         ObjetivosRepository.carregar { goals ->
-            if (goals != null) {
+            if (goals != null && !isDestroyed) {
                 DemoSession(this).objectives = goals.toMutableSet()
                 renderObjectives()
             }
         }
+    }
+
+    private fun renderDadosPerfil() {
+        val session = DemoSession(this)
+        findViewById<TextView>(R.id.ob_user_name).text = session.displayName
+        findViewById<TextView>(R.id.ob_user_birthdate).text = session.displayRegistration
+        findViewById<TextView>(R.id.ob_text_peso_value).text =
+            "${ProgressoRepository.formatarDecimal(session.displayWeightDecimal)} kg"
+        findViewById<TextView>(R.id.ob_text_altura_value).text = getString(
+            R.string.ob_altura_selected_value, AlturaActivity.formatHeight(session.displayHeight)
+        )
     }
 
     private fun renderObjectives() {

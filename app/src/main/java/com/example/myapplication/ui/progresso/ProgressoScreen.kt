@@ -1,5 +1,7 @@
 package com.example.myapplication.ui.progresso
 
+import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,72 +9,131 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.R
+import com.example.myapplication.navigation.DemoSession
+import com.example.myapplication.progresso.MedidaCorporal
+import com.example.myapplication.progresso.PerfilMedidas
+import com.example.myapplication.progresso.PeriodoProgresso
+import com.example.myapplication.progresso.ProgressoRepository
+import com.example.myapplication.treinos.CatalogoExercicios
+import com.example.myapplication.treinos.Exercicio
+import com.example.myapplication.treinos.TreinosRepository
 import com.example.myapplication.ui.components.AppColors
-import androidx.annotation.DrawableRes
-import androidx.compose.ui.draw.clip
 
 private val AzulClaro = Color(0xFF85B2FF)
-
-private data class Resultados(
-    val treinos: String, val varTreinos: String,
-    val peso: String, val varPeso: String,
-    val kcal: String, val varKcal: String,
-    val massa: String, val varMassa: String,
-    val gordura: String, val varGordura: String,
-    val pesos: List<Float>, val datas: List<String>
-)
-
-private val periodos = listOf("7 dias", "1 mês", "3 mês", "6 mês")
-
-private val dados = mapOf(
-    0 to Resultados("6", "+ 2 em relação ao período anterior", "78 kg", "- 0,5 kg em relação ao início", "3.120 kcal", "+ 1 em relação ao período anterior",
-        "36,5 kg", "+ 0,2 kg", "14,2%", "- 0,1 kg", listOf(78.5f, 78.3f, 78f), listOf("16/10", "19/10", "22/10")),
-    1 to Resultados("12", "+ 4 em relação ao período anterior", "78 kg", "- 1 kg em relação ao início", "6.240 kcal", "+ 3 em relação ao período anterior",
-        "36,5 kg", "+ 0,5 kg", "14,2%", "- 0,4 kg", listOf(79f, 78.6f, 78.3f, 78f), listOf("22/09", "01/10", "10/10", "22/10")),
-    2 to Resultados("24", "+ 8 em relação ao período anterior", "78 kg", "- 3 kg em relação ao início do período", "12.480 kcal", "+ 8 em relação ao período anterior",
-        "36,5 kg", "+ 1,8 kg", "14,2%", "- 1,8 kg", listOf(90f, 88.5f, 79f, 76f, 75f, 75f), listOf("20/09", "20/10", "20/11")),
-    3 to Resultados("48", "+ 10 em relação ao período anterior", "78 kg", "- 6 kg em relação ao início", "24.960 kcal", "+ 12 em relação ao período anterior",
-        "36,5 kg", "+ 3 kg", "14,2%", "- 3 kg", listOf(84f, 82f, 80f, 79f, 78f), listOf("20/04", "20/06", "20/08", "22/10"))
-)
+private val periodos = PeriodoProgresso.entries
 
 @Composable
 fun ProgressoScreen(
+    refreshKey: Int = 0,
     onVoltar: () -> Unit = {},
     onInicio: () -> Unit = {},
     onTreinos: () -> Unit = {},
     onPerfil: () -> Unit = {},
     onChat: () -> Unit = {},
-    onExercicio: (String) -> Unit = {}
+    onExercicio: (Exercicio) -> Unit = {}
 ) {
-    var periodo by rememberSaveable { mutableIntStateOf(2) }
-    val d = dados.getValue(periodo)
+    val context = LocalContext.current
+    var periodoIndex by rememberSaveable { mutableIntStateOf(1) }
+    var recarregar by remember { mutableIntStateOf(0) }
+    var carregando by remember { mutableStateOf(true) }
+    var erroMensagem by remember { mutableStateOf<String?>(null) }
+
+    var perfil by remember { mutableStateOf<PerfilMedidas?>(null) }
+    var medidas by remember { mutableStateOf<List<MedidaCorporal>>(emptyList()) }
+    var treinos by remember { mutableStateOf<Map<String, List<Exercicio>>>(emptyMap()) }
+    var execucoes by remember { mutableStateOf<List<TreinosRepository.Execucao>>(emptyList()) }
+    var mostrarDialogMedidas by remember { mutableStateOf(false) }
+
+    LaunchedEffect(refreshKey, recarregar) {
+        carregando = true
+        erroMensagem = null
+        val hoje = ProgressoRepository.hoje()
+        val desde = ProgressoRepository.deslocarData(hoje, -365)
+
+        ProgressoRepository.carregarPerfilMedidas(
+            onSucesso = { p ->
+                perfil = p
+                if (p != null) {
+                    val sessao = DemoSession(context)
+                    if (p.peso != null && p.peso > 0.0) sessao.weightDecimal = p.peso
+                    if (p.alturaCm != null && p.alturaCm > 0) sessao.height = p.alturaCm
+                }
+            }
+        )
+        ProgressoRepository.carregarHistoricoMedidas(
+            onSucesso = { lista ->
+                medidas = lista
+                carregando = false
+            },
+            onErro = { msg ->
+                erroMensagem = msg
+                carregando = false
+            }
+        )
+        TreinosRepository.carregarTodosMeus(
+            onSucesso = { mapa -> treinos = mapa },
+            onErro = {}
+        )
+        TreinosRepository.carregarExecucoesDesde(
+            desde = desde,
+            onSucesso = { listaExec -> execucoes = listaExec },
+            onErro = {}
+        )
+    }
+
+    val periodo = periodos[periodoIndex.coerceIn(periodos.indices)]
+    val hoje = remember(refreshKey, recarregar) { ProgressoRepository.hoje() }
+    val pesoFallback = perfil?.peso ?: DemoSession(context).displayWeightDecimal.takeIf { !ProgressoRepository.usuarioLogado() }
+    val resumo = remember(periodo, hoje, medidas, execucoes, treinos, perfil, pesoFallback) {
+        ProgressoRepository.calcularResumo(
+            periodo = periodo,
+            hoje = hoje,
+            medidas = medidas,
+            execucoes = execucoes,
+            treinos = treinos,
+            pesoPerfil = pesoFallback,
+            massaPerfil = perfil?.massaMuscular,
+            gorduraPerfil = perfil?.percentualGordura
+        )
+    }
+    val recentes = remember(execucoes, treinos) {
+        ProgressoRepository.exerciciosAnteriores(execucoes, treinos, limite = 5)
+    }
 
     Box(Modifier.fillMaxSize().background(AppColors.Background)) {
         Image(
@@ -90,54 +151,274 @@ fun ProgressoScreen(
                     .padding(horizontal = 24.dp)
                     .padding(top = 24.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White, modifier = Modifier.clickable { onVoltar() })
-                    Icon(Icons.Default.AccountCircle, "Perfil", tint = Color.LightGray, modifier = Modifier.size(36.dp).clickable { onPerfil() })
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        "Voltar",
+                        tint = Color.White,
+                        modifier = Modifier.clickable { onVoltar() }
+                    )
+                    Icon(
+                        Icons.Default.AccountCircle,
+                        "Perfil",
+                        tint = Color.LightGray,
+                        modifier = Modifier.size(36.dp).clickable { onPerfil() }
+                    )
                 }
                 Text("Meus Resultados", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
                 Text("Acompanhe seus resultados e veja o quanto você evoluiu.", color = Color.White, fontSize = 12.sp)
 
-                Spacer(Modifier.height(20.dp))
-                Titulo("Histórico")
-                Seletor(periodo) { periodo = it }
-                Spacer(Modifier.height(12.dp))
-
-                Row(Modifier.fillMaxWidth().cartao().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Indicador(Icons.Default.FitnessCenter, "Treinos realizados", d.treinos, d.varTreinos, Modifier.weight(1f))
-                    Indicador(Icons.Default.MonitorWeight, "Peso atual", d.peso, d.varPeso, Modifier.weight(1f))
-                    Indicador(Icons.Default.LocalFireDepartment, "Calorias gastas", d.kcal, d.varKcal, Modifier.weight(1f))
+                if (erroMensagem != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = erroMensagem.orEmpty(),
+                        color = Color(0xFFFFB4AB),
+                        fontSize = 12.sp
+                    )
                 }
 
                 Spacer(Modifier.height(20.dp))
-                Titulo("Evolução do peso")
+                Titulo("Histórico")
+                Seletor(periodoIndex) { periodoIndex = it }
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    Modifier.fillMaxWidth().cartao().padding(10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Indicador(Icons.Default.FitnessCenter, "Treinos realizados", resumo.treinos, resumo.varTreinos, Modifier.weight(1f))
+                    Indicador(
+                        Icons.Default.MonitorWeight,
+                        "Peso atual",
+                        resumo.peso,
+                        resumo.varPeso,
+                        Modifier.weight(1f).clickable { mostrarDialogMedidas = true }
+                    )
+                    Indicador(Icons.Default.LocalFireDepartment, "Calorias gastas", resumo.kcal, resumo.varKcal, Modifier.weight(1f))
+                }
+
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Evolução do peso", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Row(
+                        modifier = Modifier
+                            .background(AppColors.Primary, RoundedCornerShape(50))
+                            .clickable { mostrarDialogMedidas = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Registrar medidas", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+
                 Column(Modifier.fillMaxWidth().cartao().padding(12.dp)) {
-                    GraficoPeso(d.pesos)
-                    Spacer(Modifier.height(4.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        d.datas.forEach { Text(it, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                    if (resumo.pesosGrafico.isEmpty()) {
+                        Text(
+                            text = if (carregando) "Carregando evolução..." else "Registre seu peso para acompanhar o gráfico de evolução.",
+                            color = Color.LightGray,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp)
+                        )
+                    } else {
+                        GraficoPeso(resumo.pesosGrafico)
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (resumo.datasGrafico.size == 1) Arrangement.Center else Arrangement.SpaceBetween
+                        ) {
+                            resumo.datasGrafico.forEach {
+                                Text(it, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Metrica(Icons.Default.FitnessCenter, "Massa muscular", d.massa, d.varMassa, Modifier.weight(1f))
-                    Metrica(Icons.Default.Percent, "Percentual de gordura", d.gordura, d.varGordura, Modifier.weight(1f))
+                    Metrica(
+                        Icons.Default.FitnessCenter,
+                        "Massa muscular",
+                        resumo.massa,
+                        resumo.varMassa,
+                        Modifier.weight(1f).clickable { mostrarDialogMedidas = true }
+                    )
+                    Metrica(
+                        Icons.Default.Percent,
+                        "Percentual de gordura",
+                        resumo.gordura,
+                        resumo.varGordura,
+                        Modifier.weight(1f).clickable { mostrarDialogMedidas = true }
+                    )
                 }
 
                 Spacer(Modifier.height(20.dp))
                 Titulo("Treinos anteriores")
-                TreinoAnterior("Supino Máquina", R.drawable.ex_supino_maquina) { onExercicio("Supino Máquina") }
-                Spacer(Modifier.height(12.dp))
-                TreinoAnterior("Rosca bíceps com halteres", R.drawable.ex_rosca_biceps) { onExercicio("Rosca bíceps com halteres") }
-                Spacer(Modifier.height(12.dp))
-                TreinoAnterior("Desenvolvimento de om...", R.drawable.ex_desenvolvimento_ombros) { onExercicio("Desenvolvimento de ombros") }
+                if (recentes.isEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().cartao().padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Nenhum exercício concluído ainda.",
+                            color = Color.LightGray,
+                            fontSize = 12.sp
+                        )
+                    }
+                } else {
+                    recentes.forEach { ex ->
+                        TreinoAnterior(
+                            nome = ex.nome,
+                            series = ex.series,
+                            imagem = CatalogoExercicios.imagem(context, ex.imagem)
+                        ) { onExercicio(ex) }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
             }
 
             BarraInferior(onInicio = onInicio, onTreinos = onTreinos, onPerfil = onPerfil, onChat = onChat)
         }
     }
+
+    if (mostrarDialogMedidas) {
+        RegistrarMedidasDialog(
+            ultimaMedida = resumo.ultimaMedida,
+            onDismiss = { mostrarDialogMedidas = false },
+            onSalvo = { novoPeso ->
+                DemoSession(context).weightDecimal = novoPeso
+                mostrarDialogMedidas = false
+                recarregar++
+                Toast.makeText(context, "Medidas salvas com sucesso!", Toast.LENGTH_SHORT).show()
+            }
+        )
+    }
 }
+
+@Composable
+private fun RegistrarMedidasDialog(
+    ultimaMedida: MedidaCorporal?,
+    onDismiss: () -> Unit,
+    onSalvo: (Double) -> Unit
+) {
+    var pesoTxt by remember { mutableStateOf(ultimaMedida?.peso?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
+    var massaTxt by remember { mutableStateOf(ultimaMedida?.massaMuscular?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
+    var gorduraTxt by remember { mutableStateOf(ultimaMedida?.percentualGordura?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
+    var erro by remember { mutableStateOf<String?>(null) }
+    var salvando by remember { mutableStateOf(false) }
+
+    val coresCampo = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        focusedBorderColor = AzulClaro,
+        unfocusedBorderColor = AppColors.Primary,
+        focusedLabelColor = AzulClaro,
+        unfocusedLabelColor = Color.LightGray,
+        cursorColor = Color.White
+    )
+
+    AlertDialog(
+        onDismissRequest = { if (!salvando) onDismiss() },
+        containerColor = AppColors.Background,
+        titleContentColor = Color.White,
+        textContentColor = Color.White,
+        title = { Text("Registrar medidas", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = pesoTxt,
+                    onValueChange = { pesoTxt = it; erro = null },
+                    label = { Text("Peso atual (kg) *") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = coresCampo,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = massaTxt,
+                    onValueChange = { massaTxt = it; erro = null },
+                    label = { Text("Massa muscular (kg) — opcional") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = coresCampo,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = gorduraTxt,
+                    onValueChange = { gorduraTxt = it; erro = null },
+                    label = { Text("Percentual de gordura (%) — opcional") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    colors = coresCampo,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (erro != null) {
+                    Text(erro.orEmpty(), color = Color(0xFFFFB4AB), fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !salvando,
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Primary),
+                onClick = {
+                    val peso = parseNumero(pesoTxt)
+                    val massa = if (massaTxt.isBlank()) null else parseNumero(massaTxt)
+                    val gordura = if (gorduraTxt.isBlank()) null else parseNumero(gorduraTxt)
+                    if (massaTxt.isNotBlank() && massa == null) {
+                        erro = "Massa muscular inválida."
+                        return@Button
+                    }
+                    if (gorduraTxt.isNotBlank() && gordura == null) {
+                        erro = "Percentual de gordura inválido."
+                        return@Button
+                    }
+                    val erroValidacao = ProgressoRepository.validarMedida(peso, massa, gordura)
+                    if (erroValidacao != null) {
+                        erro = erroValidacao
+                        return@Button
+                    }
+                    salvando = true
+                    ProgressoRepository.registrarMedida(
+                        peso = peso!!,
+                        massaMuscular = massa,
+                        percentualGordura = gordura,
+                        onSucesso = {
+                            salvando = false
+                            onSalvo(peso)
+                        },
+                        onErro = { msg ->
+                            salvando = false
+                            erro = msg
+                        }
+                    )
+                }
+            ) {
+                Text(if (salvando) "Salvando..." else "Salvar", color = Color.White)
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !salvando, onClick = onDismiss) {
+                Text("Cancelar", color = Color.LightGray)
+            }
+        }
+    )
+}
+
+private fun parseNumero(texto: String): Double? =
+    texto.trim().replace(",", ".").toDoubleOrNull()
 
 private fun Modifier.cartao() = this
     .background(AppColors.Background, RoundedCornerShape(16.dp))
@@ -158,7 +439,7 @@ private fun Seletor(selecionado: Int, onSelect: (Int) -> Unit) {
             .background(AppColors.Background, RoundedCornerShape(50))
             .border(1.dp, AppColors.Primary, RoundedCornerShape(50))
     ) {
-        periodos.forEachIndexed { i, nome ->
+        periodos.forEachIndexed { i, p ->
             Box(
                 Modifier.weight(1f).fillMaxHeight()
                     .background(if (i == selecionado) AppColors.Primary else Color.Transparent, RoundedCornerShape(50))
@@ -166,7 +447,12 @@ private fun Seletor(selecionado: Int, onSelect: (Int) -> Unit) {
                     .clickable { onSelect(i) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(nome, color = if (i == selecionado) Color.White else Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    p.rotulo,
+                    color = if (i == selecionado) Color.White else Color.Gray,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
@@ -205,19 +491,32 @@ private fun GraficoPeso(pontos: List<Float>) {
         }
         Spacer(Modifier.width(8.dp))
         Canvas(Modifier.fillMaxSize()) {
-            val passo = if (pontos.size > 1) size.width / (pontos.size - 1) else size.width
             fun y(v: Float) = size.height - (v - min) / (max - min) * size.height
             drawLine(Color.White, Offset(0f, 0f), Offset(0f, size.height), 2f)
             drawLine(Color.White, Offset(0f, size.height), Offset(size.width, size.height), 2f)
-            for (i in 0 until pontos.size - 1) {
-                drawLine(AppColors.Primary, Offset(i * passo, y(pontos[i])), Offset((i + 1) * passo, y(pontos[i + 1])), 5f, StrokeCap.Round)
+            if (pontos.size == 1) {
+                drawCircle(AppColors.Primary, radius = 8f, center = Offset(size.width / 2f, y(pontos[0])))
+            } else {
+                val passo = size.width / (pontos.size - 1)
+                for (i in 0 until pontos.size - 1) {
+                    drawLine(
+                        AppColors.Primary,
+                        Offset(i * passo, y(pontos[i])),
+                        Offset((i + 1) * passo, y(pontos[i + 1])),
+                        5f,
+                        StrokeCap.Round
+                    )
+                }
+                pontos.forEachIndexed { i, v ->
+                    drawCircle(AzulClaro, radius = 5f, center = Offset(i * passo, y(v)))
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TreinoAnterior(nome: String, @DrawableRes imagem: Int, onClick: () -> Unit) {
+private fun TreinoAnterior(nome: String, series: Int, @DrawableRes imagem: Int, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().cartao().clickable(onClick = onClick).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -235,8 +534,12 @@ private fun TreinoAnterior(nome: String, @DrawableRes imagem: Int, onClick: () -
         Column(Modifier.weight(1f)) {
             Text(nome, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
-            Text("4 sets  >", color = Color.White, fontSize = 10.sp,
-                modifier = Modifier.background(AppColors.Primary, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+            Text(
+                "$series sets  >",
+                color = Color.White,
+                fontSize = 10.sp,
+                modifier = Modifier.background(AppColors.Primary, RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color.White, modifier = Modifier.size(28.dp))
     }
@@ -251,7 +554,8 @@ private fun BarraInferior(onInicio: () -> Unit, onTreinos: () -> Unit, onPerfil:
         },
         update = { bar ->
             com.example.myapplication.navigation.LegacyNavigation.bindBar(
-                bar, 1, listOf(onInicio, {}, onChat, onTreinos, onPerfil))
+                bar, 1, listOf(onInicio, {}, onChat, onTreinos, onPerfil)
+            )
         }
     )
 }
