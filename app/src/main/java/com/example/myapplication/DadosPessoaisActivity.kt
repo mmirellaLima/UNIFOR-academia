@@ -1,28 +1,24 @@
 package com.example.myapplication
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
-import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.example.myapplication.auth.AuthRepository
 import com.example.myapplication.navigation.AppNavigation
 import com.example.myapplication.navigation.DemoSession
-import com.example.myapplication.perfil.FotoPerfilRepository
-import com.google.firebase.auth.FirebaseAuth
+import com.example.myapplication.perfil.AvatarUi
 
 class DadosPessoaisActivity : BaseActivity() {
 
     private lateinit var tvNome: TextView
     private lateinit var tvEmail: TextView
     private lateinit var imgAvatar: ImageView
-    private val fotoRepo = FotoPerfilRepository()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,7 +56,7 @@ class DadosPessoaisActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         carregarConta()
-        carregarAvatar()
+        AvatarUi.carregar(this, imgAvatar)
     }
 
     private fun carregarConta() {
@@ -80,20 +76,5 @@ class DadosPessoaisActivity : BaseActivity() {
                 }
             }
         )
-    }
-
-    private fun carregarAvatar() {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        fotoRepo.carregar(uid).addOnSuccessListener { bytes ->
-            if (isDestroyed || bytes == null) return@addOnSuccessListener
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@addOnSuccessListener
-            val circular = RoundedBitmapDrawableFactory.create(resources, bitmap).apply {
-                isCircular = true
-            }
-            imgAvatar.imageTintList = null
-            imgAvatar.setPadding(0, 0, 0, 0)
-            imgAvatar.scaleType = ImageView.ScaleType.CENTER_CROP
-            imgAvatar.setImageDrawable(circular)
-        }
     }
 }

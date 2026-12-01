@@ -43,6 +43,7 @@ class FeedActivity : BaseActivity() {
     override fun onStart() {
         super.onStart()
         carregarResumo()
+        com.example.myapplication.perfil.AvatarUi.carregar(this, findViewById(R.id.feed_avatar))
         // Aulas de hoje e amanhã (RF09); a lista atualiza sozinha quando as vagas mudam
         val hoje = AulasRepository.dia(0)
         escutaAulas = AulasRepository.observar(listOf(hoje, AulasRepository.dia(1)), onMudou = { aulas ->

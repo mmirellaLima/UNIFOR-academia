@@ -10,11 +10,12 @@ import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.example.myapplication.aulas.AulasRepository
 import com.example.myapplication.treinos.CatalogoExercicios
 import com.example.myapplication.treinos.Exercicio
 import com.example.myapplication.treinos.TreinosRepository
+import java.util.Calendar
 
-/** Treino do aluno logado (A/B/C/D), com os exercícios que o admin cadastrou no Firestore. */
 class TreinoAActivity : BaseActivity() {
     private lateinit var letra: String
 
@@ -28,7 +29,6 @@ class TreinoAActivity : BaseActivity() {
             insets
         }
 
-        // Titulo vem do Meus treinos / Feed ("Treino A", "Treino B"...)
         val titulo = intent.getStringExtra("treino") ?: "Treino A"
         findViewById<TextView>(R.id.tvTitulo).text = titulo
         letra = titulo.trim().takeLast(1).uppercase().takeIf { it in TreinosRepository.LETRAS } ?: "A"
@@ -47,14 +47,15 @@ class TreinoAActivity : BaseActivity() {
         val status = findViewById<TextView>(R.id.tvStatusTreino)
         status.visibility = View.VISIBLE
         status.text = "Carregando treino..."
+        atualizarDiasSemana()
         TreinosRepository.carregarMeu(letra, onSucesso = { lista ->
             if (isFinishing || isDestroyed) return@carregarMeu
+            atualizarCategoria(lista)
             if (lista.isEmpty()) {
                 mostrar(lista, emptySet())
                 status.text = "Nenhum exercício cadastrado neste treino ainda. Fale com o seu instrutor."
                 return@carregarMeu
             }
-            // Depois dos exercícios, os concluídos de hoje (o estado fica salvo ao navegar)
             TreinosRepository.carregarConcluidos(letra, onSucesso = { concluidos ->
                 if (isFinishing || isDestroyed) return@carregarConcluidos
                 mostrar(lista, concluidos)
@@ -68,6 +69,38 @@ class TreinoAActivity : BaseActivity() {
             if (isFinishing || isDestroyed) return@carregarMeu
             status.text = mensagem
         })
+    }
+
+    private fun atualizarCategoria(exercicios: List<Exercicio>) {
+        val focos = exercicios.map { it.focoMuscular.trim() }.filter { it.isNotBlank() }.distinct()
+        val texto = when {
+            focos.isEmpty() -> "Treino $letra"
+            focos.size == 1 -> focos[0]
+            focos.size <= 3 -> focos.dropLast(1).joinToString(", ") + " e " + focos.last()
+            else -> focos.take(2).joinToString(", ") + " +${focos.size - 2}"
+        }
+        findViewById<TextView>(R.id.tvCategoriaTreino).text = texto
+    }
+
+    private fun atualizarDiasSemana() {
+        val cal = Calendar.getInstance()
+        val diaDaSemana = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+        val segunda = AulasRepository.dia(-diaDaSemana)
+        TreinosRepository.carregarExecucoesDesde(
+            desde = segunda,
+            onSucesso = { execucoes ->
+                if (isFinishing || isDestroyed) return@carregarExecucoesDesde
+                val datas = execucoes.filter { it.letra == letra }.map { it.data }.toSet()
+                val container = findViewById<LinearLayout>(R.id.containerDiasSemana)
+                for (i in 0 until container.childCount) {
+                    val tv = container.getChildAt(i) as? TextView ?: continue
+                    val dataDia = AulasRepository.dia(i - diaDaSemana)
+                    val ponto = if (dataDia in datas) R.drawable.ponto_azul else R.drawable.ponto_cinza
+                    tv.setCompoundDrawablesWithIntrinsicBounds(0, 0, 0, ponto)
+                }
+            },
+            onErro = {}
+        )
     }
 
     private fun mostrar(exercicios: List<Exercicio>, concluidos: Set<String>) {
