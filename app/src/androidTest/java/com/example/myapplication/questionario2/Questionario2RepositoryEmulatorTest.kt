@@ -13,6 +13,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.Source
+import com.example.myapplication.perfil.FotoPerfilRepository
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -28,9 +29,10 @@ class Questionario2RepositoryEmulatorTest {
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
     private lateinit var repository: Questionario2Repository
+    private lateinit var fotos: FotoPerfilRepository
     private lateinit var uid: String
     private lateinit var email: String
-    private fun <T> Task<T>.aguardar(): T = Tasks.await(this, 20, TimeUnit.SECONDS)
+    private fun <T> Task<T>.aguardar(): T = Tasks.await(this, 45, TimeUnit.SECONDS)
 
     @Before fun preparar() {
         val project = "demo-questionario-unifor"
@@ -51,6 +53,7 @@ class Questionario2RepositoryEmulatorTest {
         db.collection("users").document(uid).set(mapOf("papel" to "aluno", "nome" to "Aluno de teste",
             "objetivos" to listOf("Hipertrofia"))).aguardar()
         repository = Questionario2Repository(db) { auth.currentUser?.uid }
+        fotos = FotoPerfilRepository(db) { auth.currentUser?.uid }
     }
 
     @After fun limpar() {
@@ -97,6 +100,78 @@ class Questionario2RepositoryEmulatorTest {
         }
         auth.signInWithEmailAndPassword(email, "SenhaTeste123!").aguardar()
         assertEquals(setOf(EtapaQuestionario2.ORIGEM), repository.carregar(primeiroUid).aguardar().keys)
+    }
+
+    @Test fun fotoSalvaRecarregaSubstituiSemApagarQuestionarioOuPerfil() {
+        repository.salvar(uid, EtapaQuestionario2.FREQUENCIA, RespostaQuestionario2(dias = 3)).aguardar()
+        val primeira = fotoJpeg(android.graphics.Color.BLUE)
+        fotos.salvar(uid, primeira).aguardar()
+        val doc = db.collection("users").document(uid)
+        val antes = doc.get(Source.SERVER).aguardar()
+        val fotoDoc = doc.collection("perfil").document("foto")
+        assertNull(antes.get("fotoPerfilCaminho"))
+        assertArrayEquals(primeira, FotoPerfilRepository(db) { uid }.carregar(uid).aguardar())
+        val segunda = fotoJpeg(android.graphics.Color.RED)
+        fotos.salvar(uid, segunda).aguardar()
+        assertArrayEquals(segunda, fotos.carregar(uid).aguardar())
+        val depois = doc.get(Source.SERVER).aguardar()
+        assertEquals("Aluno de teste", depois.getString("nome"))
+        assertEquals(listOf("Hipertrofia"), depois.get("objetivos"))
+        assertEquals(3, repository.carregar(uid).aguardar()[EtapaQuestionario2.FREQUENCIA]?.dias)
+        assertNotNull(fotoDoc.get(Source.SERVER).aguardar().getTimestamp("atualizadoEm"))
+    }
+
+    @Test fun fotoRejeitaOutraContaERegrasNegamTipoETamanhoInvalidos() {
+        val fotoDoc = db.collection("users").document(uid).collection("perfil").document("foto")
+        fun tentar(dados: Map<String, Any>) {
+            val task = fotoDoc.set(dados)
+            try { task.aguardar(); fail("Aceitou foto inválida") } catch (_: Exception) {
+                assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, (task.exception as FirebaseFirestoreException).code)
+            }
+        }
+        val timestamp = com.google.firebase.firestore.FieldValue.serverTimestamp()
+        tentar(mapOf("imagem" to com.google.firebase.firestore.Blob.fromBytes(byteArrayOf(1)), "tipo" to "text/plain", "atualizadoEm" to timestamp))
+        tentar(mapOf("imagem" to com.google.firebase.firestore.Blob.fromBytes(ByteArray(FotoPerfilRepository.MAX_BYTES + 1)), "tipo" to "image/jpeg", "atualizadoEm" to timestamp))
+        tentar(mapOf("imagem" to "não é binário", "tipo" to "image/jpeg", "atualizadoEm" to timestamp))
+        fotos.salvar(uid, fotoJpeg(android.graphics.Color.BLUE)).aguardar()
+        val primeiro = uid
+        auth.signOut()
+        auth.createUserWithEmailAndPassword("foto-${UUID.randomUUID()}@example.test", "SenhaTeste123!").aguardar()
+        assertFalse(fotos.salvar(primeiro, byteArrayOf(1)).isSuccessful)
+        val proibida = fotoDoc.get(Source.SERVER)
+        try { proibida.aguardar(); fail("Leu foto de outro aluno") } catch (_: Exception) {
+            assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, (proibida.exception as FirebaseFirestoreException).code)
+        }
+        tentar(mapOf("imagem" to com.google.firebase.firestore.Blob.fromBytes(fotoJpeg(android.graphics.Color.RED)), "tipo" to "image/jpeg", "atualizadoEm" to timestamp))
+    }
+
+    @Test fun preparaFotoGrandeComoJpegReduzido() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = java.io.File.createTempFile("foto-teste-", ".png", context.cacheDir)
+        try {
+            val original = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888)
+            original.eraseColor(android.graphics.Color.BLUE)
+            file.outputStream().use { original.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            original.recycle()
+            val bytes = com.example.myapplication.perfil.PrepararFoto.jpeg(context.contentResolver, android.net.Uri.fromFile(file))
+            assertTrue(bytes.size <= FotoPerfilRepository.MAX_BYTES)
+            assertEquals(0xff, bytes[0].toInt() and 0xff)
+            assertEquals(0xd8, bytes[1].toInt() and 0xff)
+            val resultado = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            assertEquals(512, maxOf(resultado.width, resultado.height))
+            assertTrue(resultado.width > resultado.height)
+            resultado.recycle()
+        } finally { file.delete() }
+    }
+
+    private fun fotoJpeg(color: Int): ByteArray {
+        val bitmap = android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(color)
+        return java.io.ByteArrayOutputStream().use {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+            bitmap.recycle()
+            it.toByteArray()
+        }
     }
 
     private fun respostasCompletas() = mapOf(

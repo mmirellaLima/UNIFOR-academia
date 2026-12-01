@@ -59,7 +59,7 @@ Confira que nome, matrícula e objetivos continuam presentes. Entre novamente na
 
 `RespostaQuestionario2Test` testa os formatos e validações dos nove tipos de resposta.
 `Questionario2RepositoryEmulatorTest` usa FirebaseApp nomeado, projeto `demo-questionario-unifor`
-e somente emuladores locais de Auth/Firestore. Testa merge, leitura, conclusão e bloqueio entre contas.
+e somente emuladores locais de Auth/Firestore. Testa merge, leitura, conclusão, foto e bloqueio entre contas.
 As regras usadas pelo emulador são o `firestore.rules` do repositório.
 
 Iniciar serviços locais:
