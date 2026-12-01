@@ -87,6 +87,28 @@ class ProgressoCalculoTest {
     }
 
     @Test
+    fun preservaPontoInicialENovaMedidaNoMesmoDiaNoGrafico() {
+        val medidas = listOf(
+            MedidaCorporal("2026-12-01", peso = 60.0, massaMuscular = 50.0, percentualGordura = 10.0, id = "2026-12-01_1000", inicial = false, criadoEmMs = 1000L),
+            MedidaCorporal("2026-12-01", peso = 55.0, id = "inicial", inicial = true, criadoEmMs = 0L)
+        )
+        val resumo = ProgressoRepository.calcularResumo(
+            periodo = PeriodoProgresso.UM_MES,
+            hoje = "2026-12-01",
+            medidas = medidas,
+            execucoes = emptyList(),
+            treinos = emptyMap()
+        )
+
+        assertEquals(2, resumo.pontosGrafico.size)
+        assertEquals(listOf(55f, 60f), resumo.pesosGrafico)
+        assertEquals(listOf("Início", "01/12"), resumo.datasGrafico)
+        assertEquals("60 kg", resumo.peso)
+        assertEquals("+ 5 kg em relação ao início", resumo.varPeso)
+        assertEquals(SentidoVariacao.SUBIU, resumo.sentidoPeso)
+    }
+
+    @Test
     fun usaPesoDoPerfilQuandoAindaNaoHaHistoricoDeMedidas() {
         val resumo = ProgressoRepository.calcularResumo(
             periodo = PeriodoProgresso.SETE_DIAS,

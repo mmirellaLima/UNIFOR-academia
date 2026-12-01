@@ -101,10 +101,12 @@ object Questionario1Repository {
                 .addOnSuccessListener { snap ->
                     if (snap.isEmpty) {
                         val hoje = AulasRepository.dia(0)
-                        medidasRef.document(hoje).set(
+                        medidasRef.document("inicial").set(
                             mapOf(
                                 "data" to hoje,
                                 "peso" to peso,
+                                "inicial" to true,
+                                "criadoEmMs" to 0L,
                                 "atualizadoEm" to FieldValue.serverTimestamp()
                             ),
                             SetOptions.merge()

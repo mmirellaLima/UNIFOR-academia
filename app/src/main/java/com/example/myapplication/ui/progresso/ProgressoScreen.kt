@@ -165,15 +165,15 @@ fun ProgressoScreen(
     val pesoCadastro = perfil?.pesoDoCadastro ?: sessaoLocal.displayWeightDecimal.takeIf { it > 0.0 }
     val alturaCadastro = perfil?.alturaCm ?: sessaoLocal.displayHeight.takeIf { it > 0 }
 
-    // Se o aluno ainda não tem histórico em `medidas`, inicia automaticamente com o peso do cadastro
+    // Garante que o peso inicial do cadastro exista como ponto "inicial" no histórico
     LaunchedEffect(perfilCarregado, medidasCarregadas, medidas, pesoCadastro) {
-        if (perfilCarregado && medidasCarregadas && medidas.isEmpty() && !medidaInicialSemeada && pesoCadastro != null) {
+        if (perfilCarregado && medidasCarregadas && medidas.none { it.inicial } && !medidaInicialSemeada && pesoCadastro != null) {
             medidaInicialSemeada = true
             ProgressoRepository.garantirMedidaInicial(
                 pesoInicial = pesoCadastro,
                 dataCadastro = perfil?.dataCadastro,
                 onCriada = { criada ->
-                    medidas = listOf(criada)
+                    medidas = ProgressoRepository.ordenarMedidas(medidas + criada)
                 }
             )
         }
@@ -422,7 +422,7 @@ fun ProgressoScreen(
                         }
                         if (historicoExpandido) {
                             Spacer(Modifier.height(8.dp))
-                            medidas.sortedByDescending { it.data }.forEachIndexed { idx, item ->
+                            ProgressoRepository.ordenarMedidas(medidas).reversed().forEachIndexed { idx, item ->
                                 if (idx > 0) HorizontalDivider(color = GradeSutil, modifier = Modifier.padding(vertical = 6.dp))
                                 LinhaHistoricoMedida(
                                     medida = item,
@@ -497,7 +497,7 @@ fun ProgressoScreen(
                     onClick = {
                         medidaParaExcluir = null
                         ProgressoRepository.excluirMedida(
-                            data = alvo.data,
+                            documentoId = alvo.id,
                             onSucesso = { novoPeso ->
                                 if (novoPeso != null) DemoSession(context).weightDecimal = novoPeso
                                 recarregar++
@@ -531,8 +531,13 @@ private fun DetalhePontoGrafico(medida: MedidaCorporal, onEditar: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
+            val tituloData = if (medida.inicial) {
+                "Início (${ProgressoRepository.formatarDataBr(medida.data)})"
+            } else {
+                ProgressoRepository.formatarDataBr(medida.data)
+            }
             Text(
-                text = "${ProgressoRepository.formatarDataBr(medida.data)} · ${ProgressoRepository.formatarDecimal(medida.peso)} kg",
+                text = "$tituloData · ${ProgressoRepository.formatarDecimal(medida.peso)} kg",
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp
@@ -560,8 +565,13 @@ private fun LinhaHistoricoMedida(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
+            val tituloData = if (medida.inicial) {
+                "Início (${ProgressoRepository.formatarDataBr(medida.data)})"
+            } else {
+                ProgressoRepository.formatarDataBr(medida.data)
+            }
             Text(
-                text = "${ProgressoRepository.formatarDataBr(medida.data)} — ${ProgressoRepository.formatarDecimal(medida.peso)} kg",
+                text = "$tituloData — ${ProgressoRepository.formatarDecimal(medida.peso)} kg",
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp
@@ -622,11 +632,6 @@ private fun RegistrarMedidasDialog(
                 val escolhida = LocalDate.of(ano, mes + 1, dia).format(DateTimeFormatter.ISO_LOCAL_DATE)
                 dataIso = escolhida
                 erro = null
-                medidasExistentes.firstOrNull { it.data == escolhida }?.let { existente ->
-                    pesoTxt = ProgressoRepository.formatarDecimal(existente.peso)
-                    massaTxt = existente.massaMuscular?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()
-                    gorduraTxt = existente.percentualGordura?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()
-                }
             },
             atual.year,
             atual.monthValue - 1,
@@ -741,6 +746,7 @@ private fun RegistrarMedidasDialog(
                         massaMuscular = massa,
                         percentualGordura = gordura,
                         data = dataIso,
+                        documentoId = medidaInicial?.id,
                         onSucesso = { pesoAtualizado ->
                             salvando = false
                             onSalvo(pesoAtualizado)
