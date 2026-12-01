@@ -27,7 +27,10 @@ class ExercicioSeletActivity : BaseActivity() {
             findViewById<TextView>(R.id.tvTituloExercicio).text = nome
         }
 
-        val foto = when {
+        // Dados do exercício cadastrado pelo admin (vêm do TreinoAActivity)
+        val imagem = intent.getStringExtra("imagem")
+        val foto = if (imagem != null) com.example.myapplication.treinos.CatalogoExercicios.imagem(this, imagem)
+        else when {
             nome?.contains("rosca", ignoreCase = true) == true -> R.drawable.ex_rosca_biceps
             nome?.contains("ombro", ignoreCase = true) == true ||
                     nome?.contains("desenvolvimento", ignoreCase = true) == true ->
@@ -35,6 +38,15 @@ class ExercicioSeletActivity : BaseActivity() {
             else -> R.drawable.ex_supino_maquina
         }
         findViewById<ImageView>(R.id.imgExercicio).setImageResource(foto)
+
+        if (intent.hasExtra("series")) {
+            findViewById<TextView>(R.id.tvSeries).text = intent.getIntExtra("series", 0).toString()
+            findViewById<TextView>(R.id.tvRepeticoes).text = intent.getIntExtra("repeticoes", 0).toString()
+            findViewById<TextView>(R.id.tvDescanso).text = "${intent.getIntExtra("descanso", 0)}\""
+        }
+        intent.getStringExtra("foco")?.takeIf { it.isNotBlank() }?.let {
+            findViewById<TextView>(R.id.tvFocoMuscular).text = "Foco Muscular: $it"
+        }
 
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
         findViewById<View>(R.id.button2).setOnClickListener { finish() }

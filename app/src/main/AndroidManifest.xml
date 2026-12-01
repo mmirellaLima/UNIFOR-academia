@@ -104,6 +104,11 @@
             android:name=".admin.AdminWorkoutsActivity"
             android:exported="false"
             android:theme="@style/Theme.MyApplication.Admin" />
+        <activity
+            android:name=".admin.AdminTreinoEditorActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApplication.Admin" />
     
         <activity
             android:name=".TreinoAActivity"

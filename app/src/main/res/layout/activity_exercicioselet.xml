@@ -170,6 +170,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:id="@+id/tvFocoMuscular"
                     android:layout_marginTop="28dp"
                     android:text="Foco Muscular"
                     android:textColor="@android:color/white"

@@ -45,6 +45,13 @@ class AdminWorkoutsActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
+        listOf(
+            R.id.admin_workout_a to "A", R.id.admin_workout_b to "B",
+            R.id.admin_workout_c to "C", R.id.admin_workout_d to "D"
+        ).forEach { (id, letra) ->
+            findViewById<View>(id)?.setOnClickListener { AdminTreinoEditorActivity.abrir(this, letra) }
+        }
+
         com.example.myapplication.navigation.FontAccessibility.bind(this, R.id.accessibility_action)
 
         setupBottomNavigation()

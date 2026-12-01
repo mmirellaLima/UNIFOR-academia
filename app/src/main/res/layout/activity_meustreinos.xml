@@ -142,7 +142,27 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.0"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@id/btnTreinoB"
+                app:layout_constraintTop_toBottomOf="@id/btnTreinoB" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTreinoD"
+                android:layout_width="0dp"
+                android:layout_height="88dp"
+                android:layout_marginStart="40dp"
+                android:layout_marginTop="20dp"
+                android:layout_marginEnd="40dp"
+                android:background="@drawable/bg_botao_treino"
+                android:gravity="center_vertical|end"
+                android:paddingEnd="28dp"
+                android:text="Treino D"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                app:backgroundTint="@null"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintHorizontal_bias="0.0"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/btnTreinoC"
                 app:layout_constraintBottom_toBottomOf="parent"
                 android:layout_marginBottom="24dp" />
         </androidx.constraintlayout.widget.ConstraintLayout>

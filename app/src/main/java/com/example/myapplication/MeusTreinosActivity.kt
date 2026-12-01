@@ -23,7 +23,7 @@ class MeusTreinosActivity : BaseActivity() {
         val session = DemoSession(this)
         findViewById<TextView>(R.id.tvNome).text = session.displayName
         findViewById<TextView>(R.id.tvMatricula).text = session.displayRegistration
-        listOf(R.id.btnTreinoA to "A", R.id.btnTreinoB to "B", R.id.btnTreinoC to "C").forEach { (id, letter) ->
+        listOf(R.id.btnTreinoA to "A", R.id.btnTreinoB to "B", R.id.btnTreinoC to "C", R.id.btnTreinoD to "D").forEach { (id, letter) ->
             findViewById<View>(id).setOnClickListener {
                 AppNavigation.workout(this, "Treino $letter")
             }
