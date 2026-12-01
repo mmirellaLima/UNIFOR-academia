@@ -51,14 +51,39 @@ class ProgressoCalculoTest {
 
         assertEquals("3", resumo.treinos)
         assertEquals("+ 2 em relação ao período anterior", resumo.varTreinos)
+        assertEquals(SentidoVariacao.SUBIU, resumo.sentidoTreinos)
         assertEquals("78,5 kg", resumo.peso)
         assertEquals("- 1,5 kg em relação ao início", resumo.varPeso)
+        assertEquals(SentidoVariacao.DESCEU, resumo.sentidoPeso)
         assertEquals("36,5 kg", resumo.massa)
         assertEquals("+ 1,5 kg", resumo.varMassa)
+        assertEquals(SentidoVariacao.SUBIU, resumo.sentidoMassa)
         assertEquals("14,5%", resumo.gordura)
         assertEquals("- 1,5%", resumo.varGordura)
+        assertEquals(SentidoVariacao.DESCEU, resumo.sentidoGordura)
+        assertEquals(3, resumo.pontosGrafico.size)
         assertEquals(listOf(80f, 79f, 78.5f), resumo.pesosGrafico)
         assertEquals(listOf("10/11", "20/11", "01/12"), resumo.datasGrafico)
+    }
+
+    @Test
+    fun validaDatasENaoAceitaDataFutura() {
+        assertNull(ProgressoRepository.validarData("2026-12-01", "2026-12-01"))
+        assertNull(ProgressoRepository.validarData("2026-11-15", "2026-12-01"))
+        assertNotNull(ProgressoRepository.validarData("2026-12-02", "2026-12-01"))
+        assertNotNull(ProgressoRepository.validarData("data-invalida", "2026-12-01"))
+        assertEquals("01/12/2026", ProgressoRepository.formatarDataBr("2026-12-01"))
+    }
+
+    @Test
+    fun geraTextoResumoParaSecaoMeusResultadosNoPerfil() {
+        val completo = PerfilMedidas("Laura", "87654321", 20, 78.5, 167, 36.5, 14.5)
+        assertEquals(
+            "Peso: 78,5 kg · Massa: 36,5 kg · Gordura: 14,5%",
+            ProgressoRepository.textoResumoPerfil(completo)
+        )
+        val vazio = PerfilMedidas("Laura", "87654321", 20, null, 167, null, null)
+        assertNull(ProgressoRepository.textoResumoPerfil(vazio))
     }
 
     @Test
