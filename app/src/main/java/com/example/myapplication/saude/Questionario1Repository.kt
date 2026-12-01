@@ -90,6 +90,7 @@ object Questionario1Repository {
             mapOf(
                 "idade" to idade,
                 "peso" to peso,
+                "pesoInicial" to peso,
                 "altura" to alturaCm,
                 "medidasAtualizadasEm" to FieldValue.serverTimestamp()
             ),
@@ -174,7 +175,10 @@ object Questionario1Repository {
             )
         )
         if (idade != null && idade > 0) payload["idade"] = idade
-        if (peso != null && peso > 0.0) payload["peso"] = peso
+        if (peso != null && peso > 0.0) {
+            payload["peso"] = peso
+            payload["pesoInicial"] = peso
+        }
         if (alturaCm != null && alturaCm > 0) payload["altura"] = alturaCm
 
         db.collection("users").document(uid).set(payload, SetOptions.merge())

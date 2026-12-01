@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.myapplication.R
 import com.example.myapplication.navigation.DemoSession
+import com.example.myapplication.onboarding.AlturaActivity
 import com.example.myapplication.perfil.FotoPerfilRepository
 import com.example.myapplication.progresso.MedidaCorporal
 import com.example.myapplication.progresso.PerfilMedidas
@@ -97,6 +98,9 @@ fun ProgressoScreen(
 
     var avatarBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var perfil by remember { mutableStateOf<PerfilMedidas?>(null) }
+    var perfilCarregado by remember { mutableStateOf(false) }
+    var medidasCarregadas by remember { mutableStateOf(false) }
+    var medidaInicialSemeada by remember { mutableStateOf(false) }
     var medidas by remember { mutableStateOf<List<MedidaCorporal>>(emptyList()) }
     var treinos by remember { mutableStateOf<Map<String, List<Exercicio>>>(emptyMap()) }
     var execucoes by remember { mutableStateOf<List<TreinosRepository.Execucao>>(emptyList()) }
@@ -109,6 +113,8 @@ fun ProgressoScreen(
     LaunchedEffect(refreshKey, recarregar) {
         carregando = true
         erroMensagem = null
+        perfilCarregado = false
+        medidasCarregadas = false
         val hoje = ProgressoRepository.hoje()
         val desde = ProgressoRepository.deslocarData(hoje, -365)
 
@@ -123,20 +129,24 @@ fun ProgressoScreen(
         ProgressoRepository.carregarPerfilMedidas(
             onSucesso = { p ->
                 perfil = p
+                perfilCarregado = true
                 if (p != null) {
                     val sessao = DemoSession(context)
                     if (p.peso != null && p.peso > 0.0) sessao.weightDecimal = p.peso
                     if (p.alturaCm != null && p.alturaCm > 0) sessao.height = p.alturaCm
                 }
-            }
+            },
+            onErro = { perfilCarregado = true }
         )
         ProgressoRepository.carregarHistoricoMedidas(
             onSucesso = { lista ->
                 medidas = lista
+                medidasCarregadas = true
                 carregando = false
             },
             onErro = { msg ->
                 erroMensagem = msg
+                medidasCarregadas = true
                 carregando = false
             }
         )
@@ -151,9 +161,27 @@ fun ProgressoScreen(
         )
     }
 
+    val sessaoLocal = remember(context, refreshKey, recarregar) { DemoSession(context) }
+    val pesoCadastro = perfil?.pesoDoCadastro ?: sessaoLocal.displayWeightDecimal.takeIf { it > 0.0 }
+    val alturaCadastro = perfil?.alturaCm ?: sessaoLocal.displayHeight.takeIf { it > 0 }
+
+    // Se o aluno ainda não tem histórico em `medidas`, inicia automaticamente com o peso do cadastro
+    LaunchedEffect(perfilCarregado, medidasCarregadas, medidas, pesoCadastro) {
+        if (perfilCarregado && medidasCarregadas && medidas.isEmpty() && !medidaInicialSemeada && pesoCadastro != null) {
+            medidaInicialSemeada = true
+            ProgressoRepository.garantirMedidaInicial(
+                pesoInicial = pesoCadastro,
+                dataCadastro = perfil?.dataCadastro,
+                onCriada = { criada ->
+                    medidas = listOf(criada)
+                }
+            )
+        }
+    }
+
     val periodo = periodos[periodoIndex.coerceIn(periodos.indices)]
     val hoje = remember(refreshKey, recarregar) { ProgressoRepository.hoje() }
-    val pesoFallback = perfil?.peso ?: DemoSession(context).displayWeightDecimal.takeIf { !ProgressoRepository.usuarioLogado() }
+    val pesoFallback = perfil?.peso ?: pesoCadastro
     val resumo = remember(periodo, hoje, medidas, execucoes, treinos, perfil, pesoFallback) {
         ProgressoRepository.calcularResumo(
             periodo = periodo,
@@ -440,6 +468,8 @@ fun ProgressoScreen(
         RegistrarMedidasDialog(
             medidaInicial = medidaEmEdicao,
             ultimaMedida = resumo.ultimaMedida,
+            pesoInicialCadastro = pesoCadastro,
+            alturaInicialCadastro = alturaCadastro,
             medidasExistentes = medidas,
             onDismiss = { mostrarDialogMedidas = false },
             onSalvo = { pesoMaisRecente ->
@@ -557,14 +587,18 @@ private fun LinhaHistoricoMedida(
 private fun RegistrarMedidasDialog(
     medidaInicial: MedidaCorporal?,
     ultimaMedida: MedidaCorporal?,
+    pesoInicialCadastro: Double?,
+    alturaInicialCadastro: Int?,
     medidasExistentes: List<MedidaCorporal>,
     onDismiss: () -> Unit,
     onSalvo: (Double) -> Unit
 ) {
     val context = LocalContext.current
     val base = medidaInicial ?: ultimaMedida
+    val pesoInicial = medidaInicial?.peso
+        ?: if (medidasExistentes.isEmpty()) pesoInicialCadastro else base?.peso ?: pesoInicialCadastro
     var dataIso by remember { mutableStateOf(medidaInicial?.data ?: ProgressoRepository.hoje()) }
-    var pesoTxt by remember { mutableStateOf(base?.peso?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
+    var pesoTxt by remember { mutableStateOf(pesoInicial?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
     var massaTxt by remember { mutableStateOf(base?.massaMuscular?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
     var gorduraTxt by remember { mutableStateOf(base?.percentualGordura?.let { ProgressoRepository.formatarDecimal(it) }.orEmpty()) }
     var erro by remember { mutableStateOf<String?>(null) }
@@ -613,6 +647,21 @@ private fun RegistrarMedidasDialog(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val infoCadastro = buildList {
+                    pesoInicialCadastro?.let { add("Peso: ${ProgressoRepository.formatarDecimal(it)} kg") }
+                    alturaInicialCadastro?.let { add("Altura: ${AlturaActivity.formatHeight(it)} m") }
+                }
+                if (infoCadastro.isNotEmpty()) {
+                    Text(
+                        text = "Medidas iniciais do cadastro — ${infoCadastro.joinToString(" · ")}",
+                        color = AzulClaro,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0x260047FF), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

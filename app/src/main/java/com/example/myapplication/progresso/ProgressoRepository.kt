@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
@@ -30,8 +31,13 @@ data class PerfilMedidas(
     val peso: Double?,
     val alturaCm: Int?,
     val massaMuscular: Double?,
-    val percentualGordura: Double?
-)
+    val percentualGordura: Double?,
+    val pesoInicial: Double? = null,
+    val dataCadastro: String? = null
+) {
+    /** Primeiro peso informado pelo aluno no cadastro/perfil. */
+    val pesoDoCadastro: Double? get() = pesoInicial ?: peso
+}
 
 enum class PeriodoProgresso(val rotulo: String, val dias: Int) {
     SETE_DIAS("7 dias", 7),
@@ -102,6 +108,8 @@ object ProgressoRepository {
         val uid = uidAtual ?: return onSucesso(null)
         db.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
+                val dataCadastro = doc.getTimestamp("criadoEm")?.toDate()?.toInstant()
+                    ?.atZone(ZoneId.systemDefault())?.toLocalDate()?.format(formatoIso)
                 onSucesso(
                     PerfilMedidas(
                         nome = doc.getString("nome").orEmpty(),
@@ -110,11 +118,55 @@ object ProgressoRepository {
                         peso = (doc.get("peso") as? Number)?.toDouble(),
                         alturaCm = (doc.get("altura") as? Number)?.toInt(),
                         massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
-                        percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble()
+                        percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble(),
+                        pesoInicial = (doc.get("pesoInicial") as? Number)?.toDouble(),
+                        dataCadastro = dataCadastro
                     )
                 )
             }
             .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
+    /**
+     * Garante que o peso inicial informado no cadastro exista como primeiro registro em
+     * `users/{uid}/medidas/{dataCadastro}` quando o aluno ainda não possui histórico salvo.
+     */
+    fun garantirMedidaInicial(
+        pesoInicial: Double,
+        dataCadastro: String? = null,
+        onCriada: (MedidaCorporal) -> Unit = {}
+    ) {
+        if (validarMedida(pesoInicial, null, null) != null) return
+        val uid = uidAtual ?: return
+        val data = dataCadastro?.takeIf { validarData(it) == null } ?: hoje()
+        val userRef = db.collection("users").document(uid)
+        val medidasRef = userRef.collection("medidas")
+        medidasRef.limit(1).get()
+            .addOnSuccessListener { snap ->
+                if (snap.isEmpty) {
+                    val medida = MedidaCorporal(data = data, peso = pesoInicial)
+                    db.batch()
+                        .set(
+                            medidasRef.document(data),
+                            mapOf(
+                                "data" to data,
+                                "peso" to pesoInicial,
+                                "atualizadoEm" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        )
+                        .set(
+                            userRef,
+                            mapOf(
+                                "peso" to pesoInicial,
+                                "pesoInicial" to pesoInicial
+                            ),
+                            SetOptions.merge()
+                        )
+                        .commit()
+                        .addOnSuccessListener { onCriada(medida) }
+                }
+            }
     }
 
     fun carregarHistoricoMedidas(
