@@ -70,7 +70,10 @@ class RefazerQuestionarioEmulatorTest {
         try {
             scenario.onActivity { it.startActivity(Intent(it, TermosActivity::class.java).putExtra(AppNavigation.EXTRA_RETAKE, true)) }
             val terms = esperar(TermosActivity::class.java)
-            instrumentation.runOnMainSync { terms.findViewById<android.view.View>(R.id.ob_checkbox_termos).performClick() }
+            instrumentation.runOnMainSync {
+                terms.findViewById<android.view.View>(R.id.ob_checkbox_termos).performClick()
+                terms.findViewById<android.view.View>(R.id.ob_button_proximo).performClick()
+            }
             val etapas = listOf(Questionario2Activity::class.java, ReasonActivity::class.java, FrequencyActivity::class.java,
                 InactivityActivity::class.java, ExperienceActivity::class.java, InjuryActivity::class.java,
                 PainActivity::class.java, HabitsActivity::class.java, SurgeryActivity::class.java, CompletionActivity::class.java)

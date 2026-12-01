@@ -99,8 +99,8 @@ fun TelaSaude(
 
         Spacer(Modifier.weight(1f))
 
-        val porcentagem = (indiceSaude + 1) * 5
-        val progressoFloat = (indiceSaude + 1) * 0.05f
+        val porcentagem = indiceSaude * 5
+        val progressoFloat = indiceSaude * 0.05f
         Progresso(porcentagem = porcentagem, progresso = progressoFloat)
 
         Spacer(Modifier.height(10.dp))

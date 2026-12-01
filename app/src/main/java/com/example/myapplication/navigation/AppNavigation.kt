@@ -96,7 +96,7 @@ object AppNavigation {
         SetupStep.HABITS -> HabitsActivity::class.java
         SetupStep.SURGERY -> SurgeryActivity::class.java
         SetupStep.COMPLETION -> CompletionActivity::class.java
-        SetupStep.GOALS -> PendingActivity::class.java
+        SetupStep.GOALS -> ObjetivosActivity::class.java
     }
     fun setup(activity: Activity, step: SetupStep) {
         DemoSession(activity).step = step

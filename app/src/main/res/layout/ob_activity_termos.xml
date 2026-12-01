@@ -70,6 +70,40 @@
             android:textSize="13sp" />
     </LinearLayout>
     <TextView
+        android:id="@+id/ob_termos_error"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="26dp"
+        android:layout_marginTop="28dp"
+        android:background="@drawable/q2_next_background"
+        android:backgroundTint="#C62828"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp"
+        android:text="@string/ob_termos_error"
+        android:textColor="@color/ob_white"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/ob_terms_layout" />
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/ob_button_proximo"
+        android:layout_width="134dp"
+        android:layout_height="54dp"
+        android:layout_marginBottom="40dp"
+        android:background="@drawable/q2_next_background"
+        app:backgroundTint="#2D238D"
+        android:text="@string/ob_proximo"
+        android:textAllCaps="false"
+        android:textColor="@color/ob_white"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+    <TextView
         android:id="@+id/ob_progress_value"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"

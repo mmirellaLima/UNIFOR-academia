@@ -6,12 +6,14 @@ import com.example.myapplication.navigation.*
 import android.content.Intent
 import android.os.Bundle
 import android.text.Html
+import android.view.View
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatCheckBox
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -40,6 +42,8 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         statementView.text = Html.fromHtml(getString(R.string.ob_termos_checkbox_text), Html.FROM_HTML_MODE_LEGACY)
 
         val checkbox = findViewById<AppCompatCheckBox>(R.id.ob_checkbox_termos)
+        val erroView = findViewById<TextView>(R.id.ob_termos_error)
+        val btnProximo = findViewById<AppCompatButton>(R.id.ob_button_proximo)
 
         findViewById<ImageButton>(R.id.ob_back_button).setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
@@ -62,6 +66,11 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         }
         fun advanceFromTerms() {
             if (salvando) return
+            if (!checkbox.isChecked) {
+                erroView.visibility = View.VISIBLE
+                return
+            }
+            erroView.visibility = View.GONE
             val respostas = List(Questionario1Repository.TOTAL_PERGUNTAS) { i ->
                 session.answer(i, reviewing).ifBlank { session.answer(i, retake = false) }
             }
@@ -71,6 +80,7 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
             }
             salvando = true
             checkbox.isEnabled = false
+            btnProximo.isEnabled = false
             Questionario1Repository.concluir(
                 respostas = respostas,
                 termosAceitos = true,
@@ -81,6 +91,7 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
                     salvando = false
                     if (!isDestroyed) {
                         checkbox.isEnabled = true
+                        btnProximo.isEnabled = true
                         continuar()
                     }
                 },
@@ -88,7 +99,7 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
                     salvando = false
                     if (!isDestroyed) {
                         checkbox.isEnabled = true
-                        checkbox.isChecked = false
+                        btnProximo.isEnabled = true
                         Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show()
                     }
                 }
@@ -97,11 +108,12 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         checkbox.setOnClickListener {
             if (reviewing) session.reviewTerms = checkbox.isChecked
             else session.termsAccepted = checkbox.isChecked
-            if (checkbox.isChecked) advanceFromTerms()
+            if (checkbox.isChecked) erroView.visibility = View.GONE
         }
         findViewById<LinearLayout>(R.id.ob_terms_layout).setOnClickListener {
-            if (checkbox.isChecked) advanceFromTerms() else checkbox.performClick()
+            checkbox.performClick()
         }
+        btnProximo.setOnClickListener { advanceFromTerms() }
     }
     override fun onResume() {
         super.onResume()

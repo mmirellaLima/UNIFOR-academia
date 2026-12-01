@@ -112,7 +112,7 @@ object AuthRepository {
         db.collection(MATRICULAS).document(id).get()
             .addOnSuccessListener { doc ->
                 val email = doc.getString("email")
-                if (email == null) onErro("Matrícula não cadastrada.")
+                if (email == null) onErro(MENSAGEM_CREDENCIAIS_INVALIDAS)
                 else entrarComEmail(email, senha, onSucesso, onErro)
             }
             .addOnFailureListener { onErro(mensagem(it)) }
@@ -154,16 +154,17 @@ object AuthRepository {
     }
 
     private const val MENSAGEM_PADRAO = "Não foi possível concluir. Tente novamente."
+    const val MENSAGEM_CREDENCIAIS_INVALIDAS = "Usuário não encontrado ou senha incorreta"
 
     private fun mensagem(erro: Exception): String = when (erro) {
         is FirebaseNetworkException -> "Sem conexão com a internet. Tente novamente."
         is FirebaseTooManyRequestsException -> "Muitas tentativas. Aguarde um pouco e tente novamente."
         is FirebaseAuthWeakPasswordException -> "A senha precisa ter pelo menos $SENHA_MINIMA caracteres."
         is FirebaseAuthUserCollisionException -> "Este e-mail já está cadastrado."
-        is FirebaseAuthInvalidUserException -> "Conta não encontrada ou desativada."
+        is FirebaseAuthInvalidUserException -> MENSAGEM_CREDENCIAIS_INVALIDAS
         is FirebaseAuthInvalidCredentialsException ->
             if (erro.errorCode == "ERROR_INVALID_EMAIL") "E-mail inválido."
-            else "E-mail/matrícula ou senha incorretos."
+            else MENSAGEM_CREDENCIAIS_INVALIDAS
         is FirebaseFirestoreException ->
             if (erro.code == FirebaseFirestoreException.Code.PERMISSION_DENIED)
                 "Sem permissão para acessar o banco de dados."

@@ -93,7 +93,7 @@ fun CadastroScreen(vm: OnboardingViewModel, onConcluir: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
 
-        PrimaryButton(if (carregando) "Cadastrando..." else "Cadastrar") {
+        PrimaryButton(if (carregando) "Entrando..." else "Entrar") {
             if (carregando) return@PrimaryButton
             enviado = true
             if (nome.isBlank() || !emailOk || !matriculaOk || !senhaOk) return@PrimaryButton
