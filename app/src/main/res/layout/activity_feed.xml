@@ -6,20 +6,20 @@
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal" android:gravity="center_vertical">
         <ImageView android:layout_width="58dp" android:layout_height="58dp" android:padding="5dp" android:background="@drawable/bg_avatar" android:src="@drawable/ic_pessoa" android:importantForAccessibility="no" app:tint="#666666" />
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="8dp">
-          <TextView style="@style/FeedText" android:text="@string/feed_greeting" android:textSize="12sp" />
-          <TextView style="@style/FeedTitle" android:layout_width="175dp" android:text="@string/feed_name" android:textSize="18sp" />
+          <TextView style="@style/FeedText" android:id="@+id/feed_saudacao" android:text="@string/feed_greeting" android:textSize="12sp" />
+          <TextView style="@style/FeedTitle" android:layout_width="175dp" android:id="@+id/feed_nome" android:text="@string/feed_name" android:textSize="18sp" />
         </LinearLayout>
       </LinearLayout>
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="26dp" android:padding="20dp" android:background="@drawable/feed_panel" android:orientation="vertical">
         <TextView style="@style/FeedText" android:text="@string/feed_today" android:textColor="#929297" />
-        <TextView style="@style/FeedTitle" android:layout_marginTop="6dp" android:text="@string/feed_workout" android:textSize="25sp" />
+        <TextView style="@style/FeedTitle" android:layout_marginTop="6dp" android:id="@+id/feed_treino_titulo" android:text="@string/feed_workout" android:textSize="25sp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="horizontal">
           <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:gravity="center_horizontal" android:orientation="vertical">
-            <TextView style="@style/FeedTitle" android:text="@string/feed_exercises" />
+            <TextView style="@style/FeedTitle" android:id="@+id/feed_treino_qtd" android:text="@string/feed_exercises" />
             <TextView style="@style/FeedText" android:text="@string/feed_exercise_label" android:textColor="#929297" />
           </LinearLayout>
           <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView style="@style/FeedTitle" android:text="@string/feed_duration" />
+            <TextView style="@style/FeedTitle" android:id="@+id/feed_treino_duracao" android:text="@string/feed_duration" />
             <TextView style="@style/FeedText" android:text="@string/feed_duration_label" android:textColor="#929297" />
           </LinearLayout>
         </LinearLayout>
@@ -27,17 +27,17 @@
       </LinearLayout>
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:orientation="horizontal">
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="100dp" android:layout_marginEnd="20dp" android:padding="16dp" android:background="@drawable/feed_panel" android:orientation="vertical">
-          <TextView style="@style/FeedTitle" android:text="@string/feed_week_count" android:textSize="20sp" />
+          <TextView style="@style/FeedTitle" android:id="@+id/feed_semana_treinos" android:text="@string/feed_week_count" android:textSize="20sp" />
           <TextView style="@style/FeedText" android:layout_marginTop="4dp" android:text="@string/feed_week_label" android:textColor="#929297" />
         </LinearLayout>
         <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:minHeight="100dp" android:padding="16dp" android:background="@drawable/feed_panel" android:orientation="vertical">
-          <TextView style="@style/FeedTitle" android:text="@string/feed_time_count" android:textSize="20sp" />
+          <TextView style="@style/FeedTitle" android:id="@+id/feed_semana_minutos" android:text="@string/feed_time_count" android:textSize="20sp" />
           <TextView style="@style/FeedText" android:layout_marginTop="4dp" android:text="@string/feed_time_label" android:textColor="#929297" />
         </LinearLayout>
       </LinearLayout>
       <TextView style="@style/FeedTitle" android:layout_marginTop="16dp" android:text="@string/feed_week" android:textColor="#929297" />
       <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:scrollbars="none">
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/feed_dias" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
           <TextView style="@style/FeedDay" android:layout_marginEnd="8dp" android:text="S" android:background="@drawable/feed_day_active" android:textColor="#454DFF" />
           <TextView style="@style/FeedDay" android:layout_marginEnd="8dp" android:text="T" android:background="@drawable/feed_day" android:textColor="#777777" />
           <TextView style="@style/FeedDay" android:layout_marginEnd="8dp" android:text="Q" android:background="@drawable/feed_day" android:textColor="#FFFFFF" />
@@ -48,30 +48,9 @@
         </LinearLayout>
       </HorizontalScrollView>
       <TextView style="@style/FeedTitle" android:layout_marginTop="26dp" android:text="@string/feed_recent" />
-      <LinearLayout android:id="@+id/feed_bench_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="88dp" android:layout_marginTop="16dp" android:padding="14dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/feed_exercise" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
-        <ImageView android:layout_width="58dp" android:layout_height="58dp" android:padding="0dp" android:background="@drawable/feed_photo" android:src="@drawable/feed_supino_maquina" android:importantForAccessibility="no" android:scaleType="fitCenter" android:clipToOutline="true" />
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
-          <TextView style="@style/FeedTitle" android:layout_width="match_parent" android:text="@string/feed_bench" android:textSize="12sp" />
-          <TextView style="@style/FeedText" android:layout_marginTop="6dp" android:paddingHorizontal="10dp" android:paddingVertical="2dp" android:background="@drawable/feed_primary" android:text="@string/feed_sets" android:textSize="10sp" />
-        </LinearLayout>
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
-      </LinearLayout>
-      <LinearLayout android:id="@+id/feed_curl_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="88dp" android:layout_marginTop="16dp" android:padding="14dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/feed_exercise" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
-        <ImageView android:layout_width="58dp" android:layout_height="58dp" android:padding="0dp" android:background="@drawable/feed_photo" android:src="@drawable/feed_rosca_biceps" android:importantForAccessibility="no" android:scaleType="fitCenter" android:clipToOutline="true" />
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
-          <TextView style="@style/FeedTitle" android:layout_width="match_parent" android:text="@string/feed_curl" android:textSize="12sp" />
-          <TextView style="@style/FeedText" android:layout_marginTop="6dp" android:paddingHorizontal="10dp" android:paddingVertical="2dp" android:background="@drawable/feed_primary" android:text="@string/feed_sets" android:textSize="10sp" />
-        </LinearLayout>
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
-      </LinearLayout>
-      <LinearLayout android:id="@+id/feed_shoulder_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="88dp" android:layout_marginTop="16dp" android:padding="14dp" android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/feed_exercise" android:clickable="true" android:focusable="true" android:foreground="?attr/selectableItemBackground">
-        <ImageView android:layout_width="58dp" android:layout_height="58dp" android:padding="0dp" android:background="@drawable/feed_photo" android:src="@drawable/feed_desenvolvimento_ombros" android:importantForAccessibility="no" android:scaleType="fitCenter" android:clipToOutline="true" />
-        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:orientation="vertical">
-          <TextView style="@style/FeedTitle" android:layout_width="match_parent" android:text="@string/feed_shoulder" android:textSize="12sp" />
-          <TextView style="@style/FeedText" android:layout_marginTop="6dp" android:paddingHorizontal="10dp" android:paddingVertical="2dp" android:background="@drawable/feed_primary" android:text="@string/feed_sets" android:textSize="10sp" />
-        </LinearLayout>
-        <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
-      </LinearLayout>
+      <!-- Últimos exercícios concluídos (item_recente_feed.xml) -->
+      <LinearLayout android:id="@+id/feed_recentes" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+      <TextView android:id="@+id/feed_recentes_vazio" style="@style/FeedText" android:layout_marginTop="12dp" android:text="Os exercícios que você concluir aparecem aqui." android:textColor="#939398" />
       <TextView style="@style/FeedTitle" android:layout_marginTop="26dp" android:layout_marginBottom="8dp" android:text="@string/feed_classes" />
       <!-- Aulas de hoje e amanhã vindas do Firestore (item_aula_feed.xml) -->
       <LinearLayout android:id="@+id/feed_aulas" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />

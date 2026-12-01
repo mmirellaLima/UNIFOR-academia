@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
     }
     /** Depois do login no Firebase: admin vai para a área do administrador; aluno retoma o cadastro pendente ou vai para o início. */
     private fun entrar(session: DemoSession, perfil: PerfilUsuario) {
+        session.salvarUsuario(perfil.nome, perfil.matricula)
         if (perfil.isAdmin) {
             session.enterDemo(AccessRole.ADMIN)
             AppNavigation.home(this)
