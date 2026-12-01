@@ -5,14 +5,31 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Perfil do usuário: só o próprio usuário lê e escreve.
+    function isAdmin() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.papel == 'admin';
+    }
+
+    // Perfil do usuário: só o próprio usuário (ou um admin) lê; só o próprio escreve.
     // Ninguém consegue se promover a admin pelo app; isso é feito pelo console.
     match /users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid;
+      allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();
       allow create: if request.auth != null && request.auth.uid == uid
                     && request.resource.data.papel == 'aluno';
       allow update: if request.auth != null && request.auth.uid == uid
                     && request.resource.data.papel == resource.data.papel;
+
+      // Treinos do aluno (RF10): o admin monta; o aluno só lê os seus.
+      match /treinos/{letra} {
+        allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+        allow write: if isAdmin();
+      }
+
+      // Exercícios concluídos por dia (RF10.7 a 10.9): o próprio aluno grava; admin pode ver.
+      match /execucoes/{execucao} {
+        allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();
+        allow write: if request.auth != null && request.auth.uid == uid;
+      }
     }
 
     // Matrícula -> e-mail: leitura pública para permitir entrar pela matrícula

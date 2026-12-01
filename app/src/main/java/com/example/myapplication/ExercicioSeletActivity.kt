@@ -27,7 +27,10 @@ class ExercicioSeletActivity : BaseActivity() {
             findViewById<TextView>(R.id.tvTituloExercicio).text = nome
         }
 
-        val foto = when {
+        // Dados do exercício cadastrado pelo admin (vêm do TreinoAActivity)
+        val imagem = intent.getStringExtra("imagem")
+        val foto = if (imagem != null) com.example.myapplication.treinos.CatalogoExercicios.imagem(this, imagem)
+        else when {
             nome?.contains("rosca", ignoreCase = true) == true -> R.drawable.ex_rosca_biceps
             nome?.contains("ombro", ignoreCase = true) == true ||
                     nome?.contains("desenvolvimento", ignoreCase = true) == true ->
@@ -36,8 +39,40 @@ class ExercicioSeletActivity : BaseActivity() {
         }
         findViewById<ImageView>(R.id.imgExercicio).setImageResource(foto)
 
+        if (intent.hasExtra("series")) {
+            findViewById<TextView>(R.id.tvSeries).text = intent.getIntExtra("series", 0).toString()
+            findViewById<TextView>(R.id.tvRepeticoes).text = intent.getIntExtra("repeticoes", 0).toString()
+            findViewById<TextView>(R.id.tvDescanso).text = "${intent.getIntExtra("descanso", 0)}\""
+        }
+        intent.getStringExtra("foco")?.takeIf { it.isNotBlank() }?.let {
+            findViewById<TextView>(R.id.tvFocoMuscular).text = "Foco Muscular: $it"
+        }
+
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
-        findViewById<View>(R.id.button2).setOnClickListener { finish() }
+        // Concluído (RF10.7 a 10.9): salva no Firestore; se já estava concluído, desfaz.
+        val botao = findViewById<android.widget.Button>(R.id.button2)
+        val letra = intent.getStringExtra("letra")
+        val jaConcluido = intent.getBooleanExtra("concluido", false)
+        if (jaConcluido) botao.text = "Desfazer conclusão"
+        botao.setOnClickListener {
+            if (letra == null || nome == null) {
+                finish()
+                return@setOnClickListener
+            }
+            botao.isEnabled = false
+            com.example.myapplication.treinos.TreinosRepository.marcarConcluido(letra, nome, !jaConcluido,
+                onSucesso = {
+                    android.widget.Toast.makeText(
+                        this, if (jaConcluido) "Exercício desmarcado" else "Exercício concluído!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    finish()
+                },
+                onErro = { mensagem ->
+                    botao.isEnabled = true
+                    android.widget.Toast.makeText(this, mensagem, android.widget.Toast.LENGTH_LONG).show()
+                })
+        }
 
         com.example.myapplication.navigation.LegacyNavigation.bind(this, 3)
     }
