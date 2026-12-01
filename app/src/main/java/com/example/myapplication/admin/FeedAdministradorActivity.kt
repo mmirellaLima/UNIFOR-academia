@@ -103,8 +103,7 @@ class FeedAdministradorActivity : AppCompatActivity() {
             card.findViewById<TextView>(R.id.admin_time).text = proxima.horario
             stats.visibility = View.VISIBLE
             stats.findViewById<TextView>(R.id.admin_students).text = "${proxima.inscritos.size}/${proxima.vagas}"
-            stats.findViewById<TextView>(R.id.admin_duration).text =
-                if (proxima.minutos == 60) "1 hora" else "${proxima.minutos / 60} horas"
+            stats.findViewById<TextView>(R.id.admin_duration).text = proxima.duracaoTexto
             stats.findViewById<TextView>(R.id.admin_room).text = proxima.sala.ifBlank { "--" }
             ver.visibility = View.VISIBLE
             ver.setOnClickListener { abrirPainel(AdminActivityDialog.paraAula(proxima, alturaNavegacao())) }
