@@ -139,6 +139,9 @@ class PerfilActivity : com.example.myapplication.BaseActivity() {
                 if (perfil.peso != null && perfil.peso > 0.0) session.weightDecimal = perfil.peso
                 if (perfil.alturaCm != null && perfil.alturaCm > 0) session.height = perfil.alturaCm
                 renderDadosPerfil()
+                val resumo = ProgressoRepository.textoResumoPerfil(perfil)
+                findViewById<TextView>(R.id.ob_meus_resultados_resumo).text =
+                    resumo ?: getString(R.string.ob_meus_resultados_description)
             }
         })
         ObjetivosRepository.carregar { goals ->

@@ -293,6 +293,7 @@
                         android:contentDescription="Adicionar resultado"
                         android:src="@drawable/ob_circle_outline_add" />
                     <TextView
+                        android:id="@+id/ob_meus_resultados_resumo"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"

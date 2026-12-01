@@ -40,18 +40,31 @@ enum class PeriodoProgresso(val rotulo: String, val dias: Int) {
     SEIS_MESES("6 meses", 180)
 }
 
+/** Sentido visual da variação para RF11.4 e RF11.6 (`↑`, `↓` ou neutro). */
+enum class SentidoVariacao {
+    SUBIU,
+    DESCEU,
+    ESTAVEL
+}
+
 /** Dados prontos para exibição na tela de Progresso (RF11). */
 data class ResumoProgresso(
     val treinos: String,
     val varTreinos: String,
+    val sentidoTreinos: SentidoVariacao,
     val peso: String,
     val varPeso: String,
+    val sentidoPeso: SentidoVariacao,
     val kcal: String,
     val varKcal: String,
+    val sentidoKcal: SentidoVariacao,
     val massa: String,
     val varMassa: String,
+    val sentidoMassa: SentidoVariacao,
     val gordura: String,
     val varGordura: String,
+    val sentidoGordura: SentidoVariacao,
+    val pontosGrafico: List<MedidaCorporal>,
     val pesosGrafico: List<Float>,
     val datasGrafico: List<String>,
     val ultimaMedida: MedidaCorporal?
@@ -60,12 +73,13 @@ data class ResumoProgresso(
 /**
  * Repositório e cálculos do módulo Progresso (RF11):
  * - Histórico em `users/{uid}/medidas/{yyyy-MM-dd}` (peso, massaMuscular, percentualGordura).
- * - Sincroniza os valores atuais no documento `users/{uid}` para manter o Perfil atualizado.
+ * - Sincroniza os valores mais recentes no documento `users/{uid}` para manter o Perfil atualizado.
  */
 object ProgressoRepository {
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private val uidAtual: String? get() = FirebaseAuth.getInstance().currentUser?.uid
     private val formatoIso: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
+    private val LOCALE_BR: Locale = Locale.forLanguageTag("pt-BR")
 
     fun usuarioLogado(): Boolean = uidAtual != null
 
@@ -73,6 +87,13 @@ object ProgressoRepository {
 
     fun deslocarData(dataIso: String, dias: Int): String =
         LocalDate.parse(dataIso, formatoIso).plusDays(dias.toLong()).format(formatoIso)
+
+    fun validarData(dataIso: String, dataReferencia: String = hoje()): String? {
+        val data = runCatching { LocalDate.parse(dataIso, formatoIso) }.getOrNull()
+            ?: return "Data inválida."
+        val limite = LocalDate.parse(dataReferencia, formatoIso)
+        return if (data.isAfter(limite)) "A data não pode ser futura." else null
+    }
 
     fun carregarPerfilMedidas(
         onSucesso: (PerfilMedidas?) -> Unit,
@@ -128,21 +149,19 @@ object ProgressoRepository {
     }
 
     /**
-     * Grava o registro diário em `users/{uid}/medidas/{data}` e atualiza `peso`, `massaMuscular`
-     * e `percentualGordura` no documento do perfil (`users/{uid}`) atomicamente.
+     * Grava o registro diário em `users/{uid}/medidas/{data}` e sincroniza `users/{uid}` com
+     * o registro mais recente (assim lançar datas antigas não sobrescreve o peso atual no Perfil).
      */
     fun registrarMedida(
         peso: Double,
         massaMuscular: Double?,
         percentualGordura: Double?,
         data: String = hoje(),
-        onSucesso: () -> Unit,
+        onSucesso: (Double) -> Unit,
         onErro: (String) -> Unit
     ) {
-        validarMedida(peso, massaMuscular, percentualGordura)?.let {
-            onErro(it)
-            return
-        }
+        validarData(data)?.let { onErro(it); return }
+        validarMedida(peso, massaMuscular, percentualGordura)?.let { onErro(it); return }
         val uid = uidAtual ?: return onErro("Faça login para registrar suas medidas.")
         val userRef = db.collection("users").document(uid)
         val medidaRef = userRef.collection("medidas").document(data)
@@ -150,27 +169,78 @@ object ProgressoRepository {
         val dadosMedida = mutableMapOf<String, Any>(
             "data" to data,
             "peso" to peso,
-            "atualizadoEm" to FieldValue.serverTimestamp()
+            "atualizadoEm" to FieldValue.serverTimestamp(),
+            "massaMuscular" to (massaMuscular ?: FieldValue.delete()),
+            "percentualGordura" to (percentualGordura ?: FieldValue.delete())
         )
-        val dadosPerfil = mutableMapOf<String, Any>(
-            "peso" to peso,
-            "medidasAtualizadasEm" to FieldValue.serverTimestamp()
-        )
-        if (massaMuscular != null) {
-            dadosMedida["massaMuscular"] = massaMuscular
-            dadosPerfil["massaMuscular"] = massaMuscular
-        }
-        if (percentualGordura != null) {
-            dadosMedida["percentualGordura"] = percentualGordura
-            dadosPerfil["percentualGordura"] = percentualGordura
-        }
 
-        db.batch()
-            .set(medidaRef, dadosMedida, SetOptions.merge())
-            .set(userRef, dadosPerfil, SetOptions.merge())
-            .commit()
-            .addOnSuccessListener { onSucesso() }
+        medidaRef.set(dadosMedida, SetOptions.merge())
+            .addOnSuccessListener {
+                sincronizarPerfilComMaisRecente(uid, fallbackPeso = peso, onConcluido = onSucesso)
+            }
             .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
+    /** Remove um registro de medida do histórico e re-sincroniza o Perfil com o mais recente. */
+    fun excluirMedida(
+        data: String,
+        onSucesso: (Double?) -> Unit,
+        onErro: (String) -> Unit
+    ) {
+        val uid = uidAtual ?: return onErro("Faça login para gerenciar suas medidas.")
+        db.collection("users").document(uid).collection("medidas").document(data).delete()
+            .addOnSuccessListener {
+                sincronizarPerfilComMaisRecente(uid, fallbackPeso = null, onConcluido = { pesoAtual ->
+                    onSucesso(pesoAtual.takeIf { it > 0.0 })
+                })
+            }
+            .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
+    private fun sincronizarPerfilComMaisRecente(
+        uid: String,
+        fallbackPeso: Double?,
+        onConcluido: (Double) -> Unit
+    ) {
+        val userRef = db.collection("users").document(uid)
+        userRef.collection("medidas").get()
+            .addOnSuccessListener { snap ->
+                val medidas = snap.documents.mapNotNull { doc ->
+                    val d = doc.getString("data") ?: doc.id
+                    val p = (doc.get("peso") as? Number)?.toDouble() ?: return@mapNotNull null
+                    MedidaCorporal(
+                        data = d,
+                        peso = p,
+                        massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
+                        percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble()
+                    )
+                }.sortedBy { it.data }
+
+                val maisRecente = medidas.lastOrNull()
+                if (maisRecente == null) {
+                    userRef.set(
+                        mapOf(
+                            "massaMuscular" to FieldValue.delete(),
+                            "percentualGordura" to FieldValue.delete(),
+                            "medidasAtualizadasEm" to FieldValue.serverTimestamp()
+                        ),
+                        SetOptions.merge()
+                    ).addOnCompleteListener { onConcluido(fallbackPeso ?: 0.0) }
+                    return@addOnSuccessListener
+                }
+
+                val massaMaisRecente = medidas.lastOrNull { it.massaMuscular != null }?.massaMuscular
+                val gorduraMaisRecente = medidas.lastOrNull { it.percentualGordura != null }?.percentualGordura
+                val dadosPerfil = mutableMapOf<String, Any>(
+                    "peso" to maisRecente.peso,
+                    "massaMuscular" to (massaMaisRecente ?: FieldValue.delete()),
+                    "percentualGordura" to (gorduraMaisRecente ?: FieldValue.delete()),
+                    "medidasAtualizadasEm" to FieldValue.serverTimestamp()
+                )
+                userRef.set(dadosPerfil, SetOptions.merge())
+                    .addOnCompleteListener { onConcluido(maisRecente.peso) }
+            }
+            .addOnFailureListener { onConcluido(fallbackPeso ?: 0.0) }
     }
 
     /** Calcula os indicadores e o gráfico do período a partir dos dados reais do Firestore. */
@@ -193,6 +263,7 @@ object ProgressoRepository {
         val qtdTreinos = execucoesPeriodo.map { it.data }.toSet().size
         val qtdTreinosAnterior = execucoesAnterior.map { it.data }.toSet().size
         val diffTreinos = qtdTreinos - qtdTreinosAnterior
+        val sentidoTreinos = sentido(diffTreinos.toDouble())
         val varTreinos = when {
             qtdTreinos == 0 && qtdTreinosAnterior == 0 -> "Sem treinos no período"
             diffTreinos > 0 -> "+ $diffTreinos em relação ao período anterior"
@@ -203,6 +274,7 @@ object ProgressoRepository {
         val kcalAtual = calcularCalorias(execucoesPeriodo, treinos)
         val kcalAnterior = calcularCalorias(execucoesAnterior, treinos)
         val diffKcal = kcalAtual - kcalAnterior
+        val sentidoKcal = sentido(diffKcal.toDouble())
         val varKcal = when {
             kcalAtual == 0 && kcalAnterior == 0 -> "Baseado nos treinos concluídos"
             diffKcal > 0 -> "+ ${formatarInteiro(diffKcal)} kcal vs. período anterior"
@@ -217,10 +289,13 @@ object ProgressoRepository {
         val primeiroPesoPeriodo = medidasNoPeriodo.firstOrNull()?.peso
 
         val textoPeso = pesoAtual?.let { "${formatarDecimal(it)} kg" } ?: "--"
+        val deltaPeso = if (medidasNoPeriodo.size >= 2 && pesoAtual != null && primeiroPesoPeriodo != null) {
+            pesoAtual - primeiroPesoPeriodo
+        } else null
+        val sentidoPeso = deltaPeso?.let(::sentido) ?: SentidoVariacao.ESTAVEL
         val varPeso = when {
             pesoAtual == null -> "Registre seu peso"
-            medidasNoPeriodo.size >= 2 && primeiroPesoPeriodo != null ->
-                formatarDelta(pesoAtual - primeiroPesoPeriodo, "kg", "em relação ao início")
+            deltaPeso != null -> formatarDelta(deltaPeso, "kg", "em relação ao início")
             medidasNoPeriodo.size == 1 -> "1º registro no período"
             else -> "Último peso registrado"
         }
@@ -230,9 +305,13 @@ object ProgressoRepository {
             ?: medidasOrdenadas.lastOrNull { it.massaMuscular != null }?.massaMuscular
             ?: massaPerfil
         val textoMassa = massaAtual?.let { "${formatarDecimal(it)} kg" } ?: "--"
+        val deltaMassa = if (massasNoPeriodo.size >= 2 && massaAtual != null) {
+            massaAtual - massasNoPeriodo.first()
+        } else null
+        val sentidoMassa = deltaMassa?.let(::sentido) ?: SentidoVariacao.ESTAVEL
         val varMassa = when {
             massaAtual == null -> "Sem registro"
-            massasNoPeriodo.size >= 2 -> formatarDelta(massaAtual - massasNoPeriodo.first(), "kg")
+            deltaMassa != null -> formatarDelta(deltaMassa, "kg")
             massasNoPeriodo.size == 1 -> "1º registro no período"
             else -> "Último registro"
         }
@@ -242,9 +321,13 @@ object ProgressoRepository {
             ?: medidasOrdenadas.lastOrNull { it.percentualGordura != null }?.percentualGordura
             ?: gorduraPerfil
         val textoGordura = gorduraAtual?.let { "${formatarDecimal(it)}%" } ?: "--"
+        val deltaGordura = if (gordurasNoPeriodo.size >= 2 && gorduraAtual != null) {
+            gorduraAtual - gordurasNoPeriodo.first()
+        } else null
+        val sentidoGordura = deltaGordura?.let(::sentido) ?: SentidoVariacao.ESTAVEL
         val varGordura = when {
             gorduraAtual == null -> "Sem registro"
-            gordurasNoPeriodo.size >= 2 -> formatarDelta(gorduraAtual - gordurasNoPeriodo.first(), "%")
+            deltaGordura != null -> formatarDelta(deltaGordura, "%")
             gordurasNoPeriodo.size == 1 -> "1º registro no período"
             else -> "Último registro"
         }
@@ -252,7 +335,7 @@ object ProgressoRepository {
         val pontosGrafico = when {
             medidasNoPeriodo.isNotEmpty() -> medidasNoPeriodo
             ultimaGeral != null -> listOf(ultimaGeral)
-            pesoPerfil != null -> listOf(MedidaCorporal(hoje, pesoPerfil))
+            pesoPerfil != null -> listOf(MedidaCorporal(hoje, pesoPerfil, massaPerfil, gorduraPerfil))
             else -> emptyList()
         }
 
@@ -262,18 +345,33 @@ object ProgressoRepository {
         return ResumoProgresso(
             treinos = qtdTreinos.toString(),
             varTreinos = varTreinos,
+            sentidoTreinos = sentidoTreinos,
             peso = textoPeso,
             varPeso = varPeso,
+            sentidoPeso = sentidoPeso,
             kcal = "${formatarInteiro(kcalAtual)} kcal",
             varKcal = varKcal,
+            sentidoKcal = sentidoKcal,
             massa = textoMassa,
             varMassa = varMassa,
+            sentidoMassa = sentidoMassa,
             gordura = textoGordura,
             varGordura = varGordura,
+            sentidoGordura = sentidoGordura,
+            pontosGrafico = pontosGrafico,
             pesosGrafico = pesosGrafico,
             datasGrafico = datasGrafico,
             ultimaMedida = ultimaGeral ?: pesoPerfil?.let { MedidaCorporal(hoje, it, massaPerfil, gorduraPerfil) }
         )
+    }
+
+    /** Resumo textual curto para a seção "Meus Resultados" do Perfil (RF06.6). */
+    fun textoResumoPerfil(perfil: PerfilMedidas): String? {
+        val partes = mutableListOf<String>()
+        perfil.peso?.takeIf { it > 0.0 }?.let { partes.add("Peso: ${formatarDecimal(it)} kg") }
+        perfil.massaMuscular?.takeIf { it > 0.0 }?.let { partes.add("Massa: ${formatarDecimal(it)} kg") }
+        perfil.percentualGordura?.takeIf { it > 0.0 }?.let { partes.add("Gordura: ${formatarDecimal(it)}%") }
+        return if (partes.isEmpty()) null else partes.joinToString(" · ")
     }
 
     /** Exercícios mais recentes concluídos pelo aluno (até [limite], sem repetir). */
@@ -303,6 +401,15 @@ object ProgressoRepository {
         }
     }
 
+    private fun sentido(delta: Double): SentidoVariacao {
+        val arredondado = (delta * 10.0).roundToInt() / 10.0
+        return when {
+            arredondado > 0.0 -> SentidoVariacao.SUBIU
+            arredondado < 0.0 -> SentidoVariacao.DESCEU
+            else -> SentidoVariacao.ESTAVEL
+        }
+    }
+
     private fun formatarDelta(delta: Double, unidade: String, sufixo: String = ""): String {
         val arredondado = (delta * 10.0).roundToInt() / 10.0
         val extra = if (sufixo.isNotBlank()) " $sufixo" else ""
@@ -313,8 +420,6 @@ object ProgressoRepository {
             else -> "Sem variação$extra"
         }
     }
-
-    private val LOCALE_BR: Locale = Locale.forLanguageTag("pt-BR")
 
     fun formatarDecimal(valor: Double): String {
         val arredondado = (valor * 10.0).roundToInt() / 10.0
@@ -329,6 +434,9 @@ object ProgressoRepository {
 
     fun formatarDataCurta(dataIso: String): String =
         if (dataIso.length >= 10) "${dataIso.substring(8, 10)}/${dataIso.substring(5, 7)}" else dataIso
+
+    fun formatarDataBr(dataIso: String): String =
+        if (dataIso.length >= 10) "${dataIso.substring(8, 10)}/${dataIso.substring(5, 7)}/${dataIso.substring(0, 4)}" else dataIso
 
     private fun selecionarRotulosDatas(datas: List<String>): List<String> {
         if (datas.size <= 4) return datas
