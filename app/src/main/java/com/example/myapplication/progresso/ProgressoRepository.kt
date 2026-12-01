@@ -15,12 +15,15 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Registro de medidas corporais em uma data (RF11): `users/{uid}/medidas/{yyyy-MM-dd}`. */
+/** Registro de medidas corporais (RF11): `users/{uid}/medidas/{id}`. */
 data class MedidaCorporal(
     val data: String,
     val peso: Double,
     val massaMuscular: Double? = null,
-    val percentualGordura: Double? = null
+    val percentualGordura: Double? = null,
+    val id: String = data,
+    val inicial: Boolean = false,
+    val criadoEmMs: Long = 0L
 )
 
 /** Dados de medidas e identificação salvos no documento `users/{uid}` (compartilhados com Perfil e Progresso). */
@@ -128,8 +131,8 @@ object ProgressoRepository {
     }
 
     /**
-     * Garante que o peso inicial informado no cadastro exista como primeiro registro em
-     * `users/{uid}/medidas/{dataCadastro}` quando o aluno ainda não possui histórico salvo.
+     * Garante que o peso inicial informado no cadastro exista como primeiro registro (`inicial`)
+     * em `users/{uid}/medidas/inicial` sem nunca ser sobrescrito por novos lançamentos no mesmo dia.
      */
     fun garantirMedidaInicial(
         pesoInicial: Double,
@@ -140,27 +143,32 @@ object ProgressoRepository {
         val uid = uidAtual ?: return
         val data = dataCadastro?.takeIf { validarData(it) == null } ?: hoje()
         val userRef = db.collection("users").document(uid)
-        val medidasRef = userRef.collection("medidas")
-        medidasRef.limit(1).get()
-            .addOnSuccessListener { snap ->
-                if (snap.isEmpty) {
-                    val medida = MedidaCorporal(data = data, peso = pesoInicial)
+        val inicialRef = userRef.collection("medidas").document("inicial")
+        inicialRef.get()
+            .addOnSuccessListener { doc ->
+                if (!doc.exists()) {
+                    val medida = MedidaCorporal(
+                        data = data,
+                        peso = pesoInicial,
+                        id = "inicial",
+                        inicial = true,
+                        criadoEmMs = 0L
+                    )
                     db.batch()
                         .set(
-                            medidasRef.document(data),
+                            inicialRef,
                             mapOf(
                                 "data" to data,
                                 "peso" to pesoInicial,
+                                "inicial" to true,
+                                "criadoEmMs" to 0L,
                                 "atualizadoEm" to FieldValue.serverTimestamp()
                             ),
                             SetOptions.merge()
                         )
                         .set(
                             userRef,
-                            mapOf(
-                                "peso" to pesoInicial,
-                                "pesoInicial" to pesoInicial
-                            ),
+                            mapOf("pesoInicial" to pesoInicial),
                             SetOptions.merge()
                         )
                         .commit()
@@ -176,20 +184,28 @@ object ProgressoRepository {
         val uid = uidAtual ?: return onSucesso(emptyList())
         db.collection("users").document(uid).collection("medidas").get()
             .addOnSuccessListener { snap ->
-                val lista = snap.documents.mapNotNull { doc ->
-                    val data = doc.getString("data") ?: doc.id
-                    val peso = (doc.get("peso") as? Number)?.toDouble() ?: return@mapNotNull null
-                    MedidaCorporal(
-                        data = data,
-                        peso = peso,
-                        massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
-                        percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble()
-                    )
-                }.sortedBy { it.data }
+                val lista = ordenarMedidas(
+                    snap.documents.mapNotNull { doc ->
+                        val data = doc.getString("data") ?: doc.id.take(10)
+                        val peso = (doc.get("peso") as? Number)?.toDouble() ?: return@mapNotNull null
+                        MedidaCorporal(
+                            data = data,
+                            peso = peso,
+                            massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
+                            percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble(),
+                            id = doc.id,
+                            inicial = doc.getBoolean("inicial") == true || doc.id == "inicial",
+                            criadoEmMs = (doc.get("criadoEmMs") as? Number)?.toLong() ?: 0L
+                        )
+                    }
+                )
                 onSucesso(lista)
             }
             .addOnFailureListener { onErro(mensagem(it)) }
     }
+
+    internal fun ordenarMedidas(lista: List<MedidaCorporal>): List<MedidaCorporal> =
+        lista.sortedWith(compareBy({ it.data }, { if (it.inicial) 0 else 1 }, { it.criadoEmMs }, { it.id }))
 
     fun validarMedida(peso: Double?, massaMuscular: Double?, percentualGordura: Double?): String? = when {
         peso == null || peso < 20.0 || peso > 300.0 -> "Informe um peso válido (entre 20 e 300 kg)."
@@ -201,14 +217,16 @@ object ProgressoRepository {
     }
 
     /**
-     * Grava o registro diário em `users/{uid}/medidas/{data}` e sincroniza `users/{uid}` com
-     * o registro mais recente (assim lançar datas antigas não sobrescreve o peso atual no Perfil).
+     * Grava um registro em `users/{uid}/medidas/{docId}` (novo ID único para novos registros,
+     * preservando o registro `inicial` e registros anteriores do mesmo dia) e sincroniza
+     * `users/{uid}` com o registro mais recente.
      */
     fun registrarMedida(
         peso: Double,
         massaMuscular: Double?,
         percentualGordura: Double?,
         data: String = hoje(),
+        documentoId: String? = null,
         onSucesso: (Double) -> Unit,
         onErro: (String) -> Unit
     ) {
@@ -216,7 +234,9 @@ object ProgressoRepository {
         validarMedida(peso, massaMuscular, percentualGordura)?.let { onErro(it); return }
         val uid = uidAtual ?: return onErro("Faça login para registrar suas medidas.")
         val userRef = db.collection("users").document(uid)
-        val medidaRef = userRef.collection("medidas").document(data)
+        val agoraMs = System.currentTimeMillis()
+        val docId = documentoId?.takeIf { it.isNotBlank() } ?: "${data}_$agoraMs"
+        val medidaRef = userRef.collection("medidas").document(docId)
 
         val dadosMedida = mutableMapOf<String, Any>(
             "data" to data,
@@ -225,6 +245,10 @@ object ProgressoRepository {
             "massaMuscular" to (massaMuscular ?: FieldValue.delete()),
             "percentualGordura" to (percentualGordura ?: FieldValue.delete())
         )
+        if (documentoId == null) {
+            dadosMedida["criadoEmMs"] = agoraMs
+            dadosMedida["inicial"] = false
+        }
 
         medidaRef.set(dadosMedida, SetOptions.merge())
             .addOnSuccessListener {
@@ -233,14 +257,14 @@ object ProgressoRepository {
             .addOnFailureListener { onErro(mensagem(it)) }
     }
 
-    /** Remove um registro de medida do histórico e re-sincroniza o Perfil com o mais recente. */
+    /** Remove um registro de medida do histórico pelo [documentoId] e re-sincroniza o Perfil. */
     fun excluirMedida(
-        data: String,
+        documentoId: String,
         onSucesso: (Double?) -> Unit,
         onErro: (String) -> Unit
     ) {
         val uid = uidAtual ?: return onErro("Faça login para gerenciar suas medidas.")
-        db.collection("users").document(uid).collection("medidas").document(data).delete()
+        db.collection("users").document(uid).collection("medidas").document(documentoId).delete()
             .addOnSuccessListener {
                 sincronizarPerfilComMaisRecente(uid, fallbackPeso = null, onConcluido = { pesoAtual ->
                     onSucesso(pesoAtual.takeIf { it > 0.0 })
@@ -257,16 +281,21 @@ object ProgressoRepository {
         val userRef = db.collection("users").document(uid)
         userRef.collection("medidas").get()
             .addOnSuccessListener { snap ->
-                val medidas = snap.documents.mapNotNull { doc ->
-                    val d = doc.getString("data") ?: doc.id
-                    val p = (doc.get("peso") as? Number)?.toDouble() ?: return@mapNotNull null
-                    MedidaCorporal(
-                        data = d,
-                        peso = p,
-                        massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
-                        percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble()
-                    )
-                }.sortedBy { it.data }
+                val medidas = ordenarMedidas(
+                    snap.documents.mapNotNull { doc ->
+                        val d = doc.getString("data") ?: doc.id.take(10)
+                        val p = (doc.get("peso") as? Number)?.toDouble() ?: return@mapNotNull null
+                        MedidaCorporal(
+                            data = d,
+                            peso = p,
+                            massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
+                            percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble(),
+                            id = doc.id,
+                            inicial = doc.getBoolean("inicial") == true || doc.id == "inicial",
+                            criadoEmMs = (doc.get("criadoEmMs") as? Number)?.toLong() ?: 0L
+                        )
+                    }
+                )
 
                 val maisRecente = medidas.lastOrNull()
                 if (maisRecente == null) {
@@ -334,7 +363,7 @@ object ProgressoRepository {
             else -> "Igual ao período anterior"
         }
 
-        val medidasOrdenadas = medidas.sortedBy { it.data }
+        val medidasOrdenadas = ordenarMedidas(medidas)
         val medidasNoPeriodo = medidasOrdenadas.filter { it.data in inicioPeriodo..hoje }
         val ultimaGeral = medidasOrdenadas.lastOrNull()
         val pesoAtual = medidasNoPeriodo.lastOrNull()?.peso ?: ultimaGeral?.peso ?: pesoPerfil
@@ -392,7 +421,12 @@ object ProgressoRepository {
         }
 
         val pesosGrafico = pontosGrafico.map { it.peso.toFloat() }
-        val datasGrafico = selecionarRotulosDatas(pontosGrafico.map { formatarDataCurta(it.data) })
+        val datasGrafico = selecionarRotulosDatas(
+            pontosGrafico.map { ponto ->
+                if (ponto.inicial && pontosGrafico.count { it.data == ponto.data } > 1) "Início"
+                else formatarDataCurta(ponto.data)
+            }
+        )
 
         return ResumoProgresso(
             treinos = qtdTreinos.toString(),
