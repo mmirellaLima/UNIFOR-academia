@@ -5,6 +5,8 @@ import android.os.Looper
 import com.example.myapplication.BuildConfig
 import com.example.myapplication.Mensagem
 import com.example.myapplication.progresso.ProgressoRepository
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -15,14 +17,7 @@ import java.text.Normalizer
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/**
- * Motor de respostas da MoemIA Fit (RF13):
- * - Quando `GEMINI_API_KEY` está configurada em `local.properties`, consulta a Gemini
- *   Interactions API v1 (`POST /v1/interactions`) com o modelo `gemini-4-hydrogen`.
- * - Quando não há chave configurada ou a rede/API falha, responde com um fallback local
- *   inteligente baseado nos dados reais do aluno no Firestore (perfil, medidas, objetivos,
- *   treinos A–D e aulas).
- */
+/** Integração do chat MoemIA Fit com a API do Gemini e fallback local com os dados do aluno. */
 object MoemIaService {
     const val MODELO_PADRAO = "gemini-4-hydrogen"
     private const val ENDPOINT_INTERACTIONS = "https://generativelanguage.googleapis.com/v1/interactions"
@@ -40,26 +35,76 @@ object MoemIaService {
     fun montarSystemInstruction(contexto: ContextoAluno): String {
         val dados = mutableListOf<String>()
         if (contexto.nome.isNotBlank()) dados.add("Nome: ${contexto.nome}")
+        if (contexto.matricula.isNotBlank()) dados.add("Matrícula: ${contexto.matricula}")
         contexto.idade?.let { dados.add("Idade: $it anos") }
         contexto.peso?.let { dados.add("Peso atual: ${ProgressoRepository.formatarDecimal(it)} kg") }
+        contexto.pesoInicial?.let { dados.add("Peso inicial no cadastro: ${ProgressoRepository.formatarDecimal(it)} kg") }
         contexto.alturaCm?.let {
             dados.add("Altura: ${it / 100},${(it % 100).toString().padStart(2, '0')} m")
         }
         contexto.massaMuscular?.let { dados.add("Massa muscular: ${ProgressoRepository.formatarDecimal(it)} kg") }
         contexto.percentualGordura?.let { dados.add("Percentual de gordura: ${ProgressoRepository.formatarDecimal(it)}%") }
         if (contexto.objetivos.isNotEmpty()) dados.add("Objetivos: ${contexto.objetivos.joinToString(", ")}")
-        if (contexto.alertaSaudeQ1) {
-            dados.add("Alerta de saúde: o aluno respondeu 'Sim' a pelo menos uma pergunta do questionário PAR-Q — sempre lembre de seguir orientação médica e dos instrutores.")
+
+        if (contexto.condicoesSaudeSim.isNotEmpty()) {
+            dados.add("Questionário 1 (Saúde / PAR-Q) - condições marcadas como SIM: ${contexto.condicoesSaudeSim.joinToString("; ")}")
+        } else if (contexto.q1Respostas.any { it.isNotBlank() }) {
+            dados.add("Questionário 1 (Saúde / PAR-Q): todas as perguntas respondidas como NÃO")
         }
+
+        val q2 = mutableListOf<String>()
+        contexto.frequenciaSemanal?.let { q2.add("frequência pretendida: $it vezes/semana") }
+        if (contexto.tempoSemExercicios.isNotBlank()) q2.add("tempo sem exercícios: ${contexto.tempoSemExercicios}")
+        contexto.jaPraticouAcademia?.let { q2.add("já praticou musculação/funcional: ${if (it) "Sim" else "Não"}") }
+        contexto.possuiLesao?.let {
+            val txt = if (it && contexto.detalhesLesao.isNotBlank()) "Sim (${contexto.detalhesLesao})" else if (it) "Sim" else "Não"
+            q2.add("histórico de lesão muscular: $txt")
+        }
+        contexto.possuiDor?.let {
+            val txt = if (it && contexto.detalhesDor.isNotBlank()) "Sim (${contexto.detalhesDor})" else if (it) "Sim" else "Não"
+            q2.add("dor articular/muscular: $txt")
+        }
+        contexto.fezCirurgia?.let {
+            val txt = if (it && contexto.detalhesCirurgia.isNotBlank()) "Sim (${contexto.detalhesCirurgia})" else if (it) "Sim" else "Não"
+            q2.add("cirurgia recente: $txt")
+        }
+        contexto.fuma?.let { q2.add("fuma: ${if (it) "Sim" else "Não"}") }
+        contexto.ingereAlcool?.let { q2.add("ingere bebida alcoólica: ${if (it) "Sim" else "Não"}") }
+        if (q2.isNotEmpty()) {
+            dados.add("Questionário 2 (Anamnese): ${q2.joinToString("; ")}")
+        }
+
+        if (contexto.historicoMedidas.isNotEmpty()) {
+            val resumoMedidas = contexto.historicoMedidas.takeLast(8).joinToString("; ") { m ->
+                val extras = buildList {
+                    m.massaMuscular?.let { add("massa ${ProgressoRepository.formatarDecimal(it)} kg") }
+                    m.percentualGordura?.let { add("gordura ${ProgressoRepository.formatarDecimal(it)}%") }
+                }
+                val suf = if (extras.isNotEmpty()) " (${extras.joinToString(", ")})" else ""
+                "${ProgressoRepository.formatarDataBr(m.data)}: ${ProgressoRepository.formatarDecimal(m.peso)} kg$suf"
+            }
+            dados.add("Histórico de medidas: $resumoMedidas")
+        }
+
         if (contexto.treinos.isNotEmpty()) {
             val resumoTreinos = contexto.treinos.entries.joinToString("; ") { (letra, lista) ->
-                "Treino $letra: ${lista.joinToString(", ") { "${it.nome} (${it.series}x${it.repeticoes})" }}"
+                "Treino $letra: ${lista.joinToString(", ") { "${it.nome} (${it.series}x${it.repeticoes}, descanso ${it.descansoSegundos}s, foco ${it.focoMuscular})" }}"
             }
             dados.add("Fichas cadastradas: $resumoTreinos")
         }
+
+        if (contexto.execucoesRecentes.isNotEmpty()) {
+            val diasTreinados = contexto.execucoesRecentes.map { it.data }.toSet().size
+            val ultimas = contexto.execucoesRecentes.take(5).joinToString("; ") { ex ->
+                "${ProgressoRepository.formatarDataBr(ex.data)} Treino ${ex.letra}: ${ex.concluidos.joinToString(", ")}"
+            }
+            dados.add("Treinos concluídos nos últimos 30 dias ($diasTreinados dias): $ultimas")
+        }
+
         if (contexto.aulasDisponiveis.isNotEmpty()) {
-            val resumoAulas = contexto.aulasDisponiveis.take(5).joinToString("; ") { aula ->
-                "${aula.nome} (${aula.horario}, prof. ${aula.professor}, ${aula.vagasRestantes} vagas)"
+            val resumoAulas = contexto.aulasDisponiveis.take(6).joinToString("; ") { aula ->
+                val inscricao = if (aula.inscrito(contexto.uid)) " [INSCRITO]" else ""
+                "${aula.nome} (${aula.horario}, prof. ${aula.professor}, ${aula.vagasRestantes} vagas)$inscricao"
             }
             dados.add("Aulas coletivas disponíveis: $resumoAulas")
         }
@@ -69,46 +114,57 @@ object MoemIaService {
 
         return """
             Você é a MoemIA Fit, assistente virtual da Academia da Universidade de Fortaleza (UNIFOR).
-            Responda sempre em português do Brasil, de forma clara, objetiva, amigável e prática (parágrafos curtos, sem markdown pesado).
-            Ajude com dúvidas sobre treinos, postura/execução de exercícios, descanso, alimentação saudável, metas fitness e aulas da academia.
-            Nunca substitua diagnóstico médico ou prescrição de nutricionista/profissional de educação física; quando envolver dor, lesão ou condição clínica, oriente procurar o instrutor da academia ou médico.
+            Responda sempre em português do Brasil, de forma clara, objetiva e prática (parágrafos curtos, sem markdown pesado).
+            Use os dados do aluno abaixo para personalizar suas orientações sobre treinos, exercícios, alimentação, aulas e evolução, respeitando condições de saúde (Questionário 1), lesões, dores ou cirurgias (Questionário 2).
+            Não substitua avaliação médica ou de profissionais de saúde; quando houver condição clínica, dor, lesão ou cirurgia registrada, recomende acompanhamento médico e do instrutor da academia.
 
-            Dados atuais do aluno:
+            Dados do aluno:
             $blocoContexto
         """.trimIndent()
     }
 
-    /** Monta o payload JSON da Gemini Interactions API v1 (schema `steps` stateless). */
     fun montarCorpoInteractions(
         systemInstruction: String,
         historico: List<Mensagem>,
         modelo: String = MODELO_PADRAO
     ): String {
-        val recentes = historico.takeLast(LIMITE_HISTORICO)
-        val passosJson = recentes.joinToString(",") { msg ->
-            val tipo = if (msg.enviada) "user_input" else "model_output"
-            """{"type":"$tipo","content":[{"type":"text","text":${jsonString(msg.texto)}}]}"""
+        val passos = JSONArray()
+        for (msg in historico.takeLast(LIMITE_HISTORICO)) {
+            val parte = JSONObject()
+                .put("type", "text")
+                .put("text", msg.texto)
+            val passo = JSONObject()
+                .put("type", if (msg.enviada) "user_input" else "model_output")
+                .put("content", JSONArray().put(parte))
+            passos.put(passo)
         }
-        return """{"model":${jsonString(modelo)},"system_instruction":${jsonString(systemInstruction)},"store":false,"input":[$passosJson]}"""
+        return JSONObject()
+            .put("model", modelo)
+            .put("system_instruction", systemInstruction)
+            .put("store", false)
+            .put("input", passos)
+            .toString()
     }
 
-    /** Extrai o texto final dos steps `model_output` retornados pela Interactions API v1. */
     fun extrairTextoResposta(jsonResposta: String): String? {
-        val raiz = MiniJson.parse(jsonResposta) as? Map<*, *> ?: return null
-        val steps = raiz["steps"] as? List<*> ?: return null
+        val raiz = runCatching { JSONObject(jsonResposta) }.getOrNull() ?: return null
+        val steps = raiz.optJSONArray("steps") ?: return null
         val textos = mutableListOf<String>()
-        for (i in steps.lastIndex downTo 0) {
-            val step = steps[i] as? Map<*, *> ?: continue
-            val tipo = step["type"] as? String
-            if (tipo != "model_output") {
+        for (i in steps.length() - 1 downTo 0) {
+            val step = steps.optJSONObject(i) ?: continue
+            if (step.optString("type") != "model_output") {
                 if (textos.isNotEmpty()) break
                 continue
             }
-            val content = step["content"] as? List<*> ?: continue
-            val partes = content.mapNotNull { item ->
-                val obj = item as? Map<*, *> ?: return@mapNotNull null
-                if (obj["type"] == "text") obj["text"] as? String else null
-            }.filter { it.isNotBlank() }
+            val content = step.optJSONArray("content") ?: continue
+            val partes = mutableListOf<String>()
+            for (j in 0 until content.length()) {
+                val item = content.optJSONObject(j) ?: continue
+                if (item.optString("type") == "text") {
+                    val texto = item.optString("text", "")
+                    if (texto.isNotBlank()) partes.add(texto)
+                }
+            }
             if (partes.isNotEmpty()) {
                 textos.add(0, partes.joinToString("\n"))
             }
@@ -116,7 +172,6 @@ object MoemIaService {
         return textos.joinToString("\n\n").trim().ifBlank { null }
     }
 
-    /** Solicita resposta em thread separada e entrega na main thread (Gemini API → fallback local). */
     fun responder(
         historico: List<Mensagem>,
         contexto: ContextoAluno,
@@ -165,14 +220,15 @@ object MoemIaService {
         }
     }
 
-    /** Fallback local inteligente usando os dados reais do aluno no Firestore. */
     fun responderLocal(pergunta: String, contexto: ContextoAluno): String {
         val p = normalizar(pergunta)
         val primeiroNome = contexto.nome.trim().substringBefore(" ")
         val saudar = if (primeiroNome.isNotBlank()) "$primeiroNome, " else ""
         val avisoSaude = if (contexto.alertaSaudeQ1) {
             "\n\nLembrete: como você sinalizou uma observação no questionário de saúde, valide qualquer ajuste de carga ou intensidade com seu médico e instrutor."
-        } else ""
+        } else {
+            ""
+        }
 
         return when {
             contem(p, "dieta", "alimentacao", "comer", "nutri", "proteina", "caloria", "refeicao", "hipertrofia", "emagrec") -> {
@@ -194,7 +250,7 @@ object MoemIaService {
 
             contem(p, "meu treino", "ficha", "treino a", "treino b", "treino c", "treino d", "treinar hoje", "exercicios") -> {
                 if (contexto.treinos.isEmpty()) {
-                    "${saudar}você ainda não tem exercícios cadastrados na sua ficha. Fale com um instrutor da Academia UNIFOR para montar seu Treino A–D!"
+                    "${saudar}você ainda não tem exercícios cadastrados na sua ficha. Fale com um instrutor da Academia UNIFOR para montar seu Treino A-D!"
                 } else {
                     val letraPedida = listOf("a", "b", "c", "d").firstOrNull { "treino $it" in p }?.uppercase()
                     val selecionados = if (letraPedida != null && letraPedida in contexto.treinos) {
@@ -216,7 +272,7 @@ object MoemIaService {
                 } else {
                     val lista = contexto.aulasDisponiveis.take(4).joinToString("\n") { aula ->
                         val vagasTxt = if (aula.lotada) "Lotada" else "${aula.vagasRestantes} vagas"
-                        "• ${aula.nome} — ${aula.horario} (Prof. ${aula.professor}, $vagasTxt)"
+                        "• ${aula.nome} - ${aula.horario} (Prof. ${aula.professor}, $vagasTxt)"
                     }
                     "Aulas disponíveis para hoje e amanhã na Academia UNIFOR:\n$lista\n\nVocê pode garantir sua vaga direto na aba Início em \"Aulas para você\"."
                 }
@@ -246,8 +302,42 @@ object MoemIaService {
                 }
             }
 
+            contem(p, "questionario", "anamnese", "saude", "doenca", "restric", "cirurgia", "habito", "meus dados", "historico de saude") -> {
+                val itens = mutableListOf<String>()
+                if (contexto.condicoesSaudeSim.isNotEmpty()) {
+                    itens.add("• Saúde (Q1): ${contexto.condicoesSaudeSim.joinToString("; ")}")
+                } else if (contexto.q1Respostas.any { it.isNotBlank() }) {
+                    itens.add("• Saúde (Q1): nenhuma restrição sinalizada.")
+                }
+                if (contexto.possuiLesao == true) {
+                    itens.add("• Lesão muscular: Sim${if (contexto.detalhesLesao.isNotBlank()) " (${contexto.detalhesLesao})" else ""}")
+                }
+                if (contexto.possuiDor == true) {
+                    itens.add("• Dor articular/muscular: Sim${if (contexto.detalhesDor.isNotBlank()) " (${contexto.detalhesDor})" else ""}")
+                }
+                if (contexto.fezCirurgia == true) {
+                    itens.add("• Cirurgia recente: Sim${if (contexto.detalhesCirurgia.isNotBlank()) " (${contexto.detalhesCirurgia})" else ""}")
+                }
+                contexto.frequenciaSemanal?.let { itens.add("• Frequência pretendida: $it vezes/semana") }
+                if (contexto.tempoSemExercicios.isNotBlank()) itens.add("• Tempo parado: ${contexto.tempoSemExercicios}")
+                if (contexto.fuma != null || contexto.ingereAlcool != null) {
+                    itens.add("• Hábitos: fuma (${if (contexto.fuma == true) "Sim" else "Não"}), álcool (${if (contexto.ingereAlcool == true) "Sim" else "Não"})")
+                }
+                if (itens.isEmpty()) {
+                    "${saudar}ainda não encontrei respostas salvas dos seus questionários de saúde. Você pode preenchê-los ou refazê-los em Configurações > Refazer questionário de saúde."
+                } else {
+                    "Aqui está o resumo dos seus questionários de saúde e anamnese:\n${itens.joinToString("\n")}$avisoSaude"
+                }
+            }
+
             contem(p, "dor", "lesao", "machuc", "joelho", "lombar", "ombro", "tontura", "peito") -> {
-                "Sua segurança vem em primeiro lugar! Se você sente dor articular, dor no peito, tontura ou desconforto fora do normal durante o exercício, interrompa o movimento imediatamente e avise um instrutor da Academia UNIFOR ou procure avaliação médica antes de continuar."
+                val contextoLesao = buildList {
+                    if (contexto.possuiLesao == true && contexto.detalhesLesao.isNotBlank()) add("lesão registrada (${contexto.detalhesLesao})")
+                    if (contexto.possuiDor == true && contexto.detalhesDor.isNotBlank()) add("dor registrada (${contexto.detalhesDor})")
+                    if (contexto.fezCirurgia == true && contexto.detalhesCirurgia.isNotBlank()) add("cirurgia registrada (${contexto.detalhesCirurgia})")
+                }
+                val extra = if (contextoLesao.isNotEmpty()) "\nNotei na sua anamnese: ${contextoLesao.joinToString(", ")}." else ""
+                "Sua segurança vem em primeiro lugar! Se você sente dor articular, dor no peito, tontura ou desconforto fora do normal durante o exercício, interrompa o movimento imediatamente e avise um instrutor da Academia UNIFOR ou procure avaliação médica antes de continuar.$extra"
             }
 
             contem(p, "descanso", "serie", "repetic", "execucao", "postura", "aquecimento") -> {
@@ -261,13 +351,13 @@ object MoemIaService {
                 val objTxt = if (contexto.objetivos.isNotEmpty()) {
                     " Vi que seu foco inclui ${contexto.objetivos.joinToString(", ")}."
                 } else ""
-                "Olá${if (primeiroNome.isNotBlank()) ", $primeiroNome" else ""}! Tudo ótimo por aqui.$objTxt Sobre o que você quer conversar hoje — treino, dieta, aulas ou seu progresso?"
+                "Olá${if (primeiroNome.isNotBlank()) ", $primeiroNome" else ""}! Tudo ótimo por aqui.$objTxt Sobre o que você quer conversar hoje: treino, dieta, aulas ou seu progresso?"
             }
 
             else -> {
                 "Entendi, ${saudar}posso te ajudar com:\n" +
                     "• Sugestões de alimentação para hipertrofia ou emagrecimento\n" +
-                    "• Consulta rápida à sua ficha de treinos (A–D) e dicas de execução\n" +
+                    "• Consulta rápida à sua ficha de treinos (A-D) e dicas de execução\n" +
                     "• Aulas coletivas e vagas disponíveis na academia\n" +
                     "• Cálculo de IMC e acompanhamento do seu progresso\n\nMe diga o que você precisa!"
             }
@@ -279,114 +369,4 @@ object MoemIaService {
     private fun normalizar(texto: String): String =
         Normalizer.normalize(texto.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
-
-    private fun jsonString(valor: String): String {
-        val sb = StringBuilder(valor.length + 2).append('"')
-        for (c in valor) {
-            when (c) {
-                '\\' -> sb.append("\\\\")
-                '"' -> sb.append("\\\"")
-                '\n' -> sb.append("\\n")
-                '\r' -> sb.append("\\r")
-                '\t' -> sb.append("\\t")
-                else -> if (c.code < 0x20) sb.append(String.format("\\u%04x", c.code)) else sb.append(c)
-            }
-        }
-        return sb.append('"').toString()
-    }
-}
-
-/** Parser JSON mínimo em Kotlin puro (funciona no Android e em testes JVM sem depender de `org.json`). */
-private class MiniJson(private val src: String) {
-    private var pos = 0
-
-    companion object {
-        fun parse(json: String): Any? = runCatching { MiniJson(json).readValue() }.getOrNull()
-    }
-
-    private fun skipWs() {
-        while (pos < src.length && src[pos].isWhitespace()) pos++
-    }
-
-    private fun readValue(): Any? {
-        skipWs()
-        if (pos >= src.length) return null
-        return when (src[pos]) {
-            '{' -> readObject()
-            '[' -> readArray()
-            '"' -> readString()
-            't' -> { pos += 4; true }
-            'f' -> { pos += 5; false }
-            'n' -> { pos += 4; null }
-            else -> readNumber()
-        }
-    }
-
-    private fun readObject(): Map<String, Any?> {
-        pos++ // '{'
-        val map = LinkedHashMap<String, Any?>()
-        skipWs()
-        if (pos < src.length && src[pos] == '}') { pos++; return map }
-        while (pos < src.length) {
-            skipWs()
-            val key = readString()
-            skipWs()
-            if (pos < src.length && src[pos] == ':') pos++
-            map[key] = readValue()
-            skipWs()
-            if (pos < src.length && src[pos] == ',') { pos++; continue }
-            if (pos < src.length && src[pos] == '}') { pos++; break }
-            break
-        }
-        return map
-    }
-
-    private fun readArray(): List<Any?> {
-        pos++ // '['
-        val list = ArrayList<Any?>()
-        skipWs()
-        if (pos < src.length && src[pos] == ']') { pos++; return list }
-        while (pos < src.length) {
-            list.add(readValue())
-            skipWs()
-            if (pos < src.length && src[pos] == ',') { pos++; continue }
-            if (pos < src.length && src[pos] == ']') { pos++; break }
-            break
-        }
-        return list
-    }
-
-    private fun readString(): String {
-        pos++ // '"'
-        val sb = StringBuilder()
-        while (pos < src.length) {
-            val c = src[pos++]
-            if (c == '"') break
-            if (c == '\\' && pos < src.length) {
-                when (val esc = src[pos++]) {
-                    '"', '\\', '/' -> sb.append(esc)
-                    'b' -> sb.append('\b')
-                    'f' -> sb.append('\u000C')
-                    'n' -> sb.append('\n')
-                    'r' -> sb.append('\r')
-                    't' -> sb.append('\t')
-                    'u' -> if (pos + 4 <= src.length) {
-                        sb.append(src.substring(pos, pos + 4).toInt(16).toChar())
-                        pos += 4
-                    }
-                    else -> sb.append(esc)
-                }
-            } else {
-                sb.append(c)
-            }
-        }
-        return sb.toString()
-    }
-
-    private fun readNumber(): Number? {
-        val start = pos
-        while (pos < src.length && src[pos] in "-+0123456789.eE") pos++
-        val token = src.substring(start, pos)
-        return token.toLongOrNull() ?: token.toDoubleOrNull()
-    }
 }

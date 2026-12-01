@@ -3,35 +3,74 @@ package com.example.myapplication.chat
 import com.example.myapplication.Mensagem
 import com.example.myapplication.aulas.Aula
 import com.example.myapplication.aulas.AulasRepository
+import com.example.myapplication.progresso.MedidaCorporal
+import com.example.myapplication.progresso.ProgressoRepository
+import com.example.myapplication.questionario2.EtapaQuestionario2
+import com.example.myapplication.questionario2.RespostaQuestionario2
+import com.example.myapplication.saude.Questionario1Repository
 import com.example.myapplication.treinos.Exercicio
 import com.example.myapplication.treinos.TreinosRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
-/** Resumo dos dados reais do aluno no Firestore para personalizar as respostas da MoemIA Fit. */
 data class ContextoAluno(
+    val uid: String = "",
     val nome: String = "",
+    val matricula: String = "",
+    val email: String = "",
     val idade: Int? = null,
     val peso: Double? = null,
+    val pesoInicial: Double? = null,
     val alturaCm: Int? = null,
     val massaMuscular: Double? = null,
     val percentualGordura: Double? = null,
     val objetivos: List<String> = emptyList(),
+    val q1Respostas: List<String> = emptyList(),
+    val condicoesSaudeSim: List<String> = emptyList(),
     val alertaSaudeQ1: Boolean = false,
+    val frequenciaSemanal: Int? = null,
+    val tempoSemExercicios: String = "",
+    val jaPraticouAcademia: Boolean? = null,
+    val possuiLesao: Boolean? = null,
+    val detalhesLesao: String = "",
+    val possuiDor: Boolean? = null,
+    val detalhesDor: String = "",
+    val fuma: Boolean? = null,
+    val ingereAlcool: Boolean? = null,
+    val fezCirurgia: Boolean? = null,
+    val detalhesCirurgia: String = "",
+    val historicoMedidas: List<MedidaCorporal> = emptyList(),
     val treinos: Map<String, List<Exercicio>> = emptyMap(),
+    val execucoesRecentes: List<TreinosRepository.Execucao> = emptyList(),
     val aulasDisponiveis: List<Aula> = emptyList()
 )
 
-/**
- * Persiste o histórico do chat MoemIA Fit em `users/{uid}/chat/{id}` e carrega o contexto
- * real do aluno (perfil, medidas, objetivos, questionário de saúde, treinos e aulas).
- */
 object ChatRepository {
+    val DESCRICOES_Q1 = listOf(
+        "Condição cardíaca ou recomendação de atividade física sob supervisão médica",
+        "Dor no peito ao realizar atividades físicas",
+        "Dor no peito mesmo sem realizar esforço físico",
+        "Episódios frequentes de tontura ou perda de equilíbrio",
+        "Problema ósseo ou articular que pode ser agravado por exercícios",
+        "Pressão arterial elevada ou problema circulatório",
+        "Diabetes (atual ou histórico)",
+        "Indicação de profissional de saúde para evitar exercícios",
+        "Gestante ou pós-parto nos últimos seis meses",
+        "Uso de medicação que pode afetar a resposta ao exercício"
+    )
+
     private val db: FirebaseFirestore get() = FirebaseFirestore.getInstance()
     private val uidAtual: String? get() = FirebaseAuth.getInstance().currentUser?.uid
 
-    fun usuarioLogado(): Boolean = uidAtual != null
+    fun extrairCondicoesSaudeSim(respostasQ1: List<String>): List<String> =
+        respostasQ1.mapIndexedNotNull { index, valor ->
+            if (valor.equals("Sim", ignoreCase = true) && index in DESCRICOES_Q1.indices) {
+                DESCRICOES_Q1[index]
+            } else {
+                null
+            }
+        }
 
     fun carregarHistorico(
         onSucesso: (List<Mensagem>) -> Unit,
@@ -91,8 +130,8 @@ object ChatRepository {
 
     fun carregarContextoAluno(onPronto: (ContextoAluno) -> Unit) {
         val uid = uidAtual ?: return onPronto(ContextoAluno())
-        var pendentes = 3
-        var contexto = ContextoAluno()
+        var pendentes = 5
+        var contexto = ContextoAluno(uid = uid)
 
         fun concluirUm() {
             pendentes--
@@ -101,27 +140,72 @@ object ChatRepository {
 
         db.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
-                val q1Respostas = (doc.get("questionario1.respostas") as? Map<*, *>)?.values
-                    ?.filterIsInstance<String>().orEmpty()
-                val alerta = q1Respostas.any { it.equals("Sim", ignoreCase = true) }
+                val q1Mapa = doc.get("questionario1.respostas") as? Map<*, *>
+                val q1Respostas = Questionario1Repository.lerRespostasDoMapa(q1Mapa)
+                val condicoesSim = extrairCondicoesSaudeSim(q1Respostas)
+
+                val q2Mapa = doc.get("questionario2.respostas") as? Map<*, *>
+                fun lerQ2(etapa: EtapaQuestionario2) = RespostaQuestionario2.doMapa(etapa, q2Mapa?.get(etapa.chave))
+
+                val freq = lerQ2(EtapaQuestionario2.FREQUENCIA)
+                val inat = lerQ2(EtapaQuestionario2.INATIVIDADE)
+                val exp = lerQ2(EtapaQuestionario2.EXPERIENCIA)
+                val lesao = lerQ2(EtapaQuestionario2.LESAO)
+                val dor = lerQ2(EtapaQuestionario2.DOR)
+                val habitos = lerQ2(EtapaQuestionario2.HABITOS)
+                val cirurgia = lerQ2(EtapaQuestionario2.CIRURGIA)
+
                 val objetivos = (doc.get("objetivos") as? List<*>).orEmpty().filterIsInstance<String>()
                 contexto = contexto.copy(
                     nome = doc.getString("nome").orEmpty(),
+                    matricula = doc.getString("matricula").orEmpty(),
+                    email = doc.getString("email") ?: FirebaseAuth.getInstance().currentUser?.email.orEmpty(),
                     idade = (doc.get("idade") as? Number)?.toInt(),
                     peso = (doc.get("peso") as? Number)?.toDouble(),
+                    pesoInicial = (doc.get("pesoInicial") as? Number)?.toDouble(),
                     alturaCm = (doc.get("altura") as? Number)?.toInt(),
                     massaMuscular = (doc.get("massaMuscular") as? Number)?.toDouble(),
                     percentualGordura = (doc.get("percentualGordura") as? Number)?.toDouble(),
                     objetivos = objetivos,
-                    alertaSaudeQ1 = alerta
+                    q1Respostas = q1Respostas,
+                    condicoesSaudeSim = condicoesSim,
+                    alertaSaudeQ1 = condicoesSim.isNotEmpty(),
+                    frequenciaSemanal = freq?.dias,
+                    tempoSemExercicios = inat?.texto.orEmpty(),
+                    jaPraticouAcademia = exp?.sim,
+                    possuiLesao = lesao?.sim,
+                    detalhesLesao = lesao?.texto.orEmpty(),
+                    possuiDor = dor?.sim,
+                    detalhesDor = dor?.texto.orEmpty(),
+                    fuma = habitos?.fuma,
+                    ingereAlcool = habitos?.alcool,
+                    fezCirurgia = cirurgia?.sim,
+                    detalhesCirurgia = cirurgia?.texto.orEmpty()
                 )
                 concluirUm()
             }
             .addOnFailureListener { concluirUm() }
 
+        ProgressoRepository.carregarHistoricoMedidas(
+            onSucesso = { lista ->
+                contexto = contexto.copy(historicoMedidas = lista)
+                concluirUm()
+            },
+            onErro = { concluirUm() }
+        )
+
         TreinosRepository.carregarTodosMeus(
             onSucesso = { mapa ->
                 contexto = contexto.copy(treinos = mapa)
+                concluirUm()
+            },
+            onErro = { concluirUm() }
+        )
+
+        TreinosRepository.carregarExecucoesDesde(
+            desde = AulasRepository.dia(-30),
+            onSucesso = { lista ->
+                contexto = contexto.copy(execucoesRecentes = lista)
                 concluirUm()
             },
             onErro = { concluirUm() }
