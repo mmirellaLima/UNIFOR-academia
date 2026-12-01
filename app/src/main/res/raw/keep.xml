@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- As fotos dos exercícios são carregadas pelo nome (CatalogoExercicios.imagem); não deixar o build remover. -->
+<!-- Fotos dos exercícios e mapas musculares são carregados pelo nome (CatalogoExercicios); não deixar o build remover. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ex_*" />
+    tools:keep="@drawable/ex_*,@drawable/mapa_*" />

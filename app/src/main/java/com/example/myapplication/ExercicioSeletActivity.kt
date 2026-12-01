@@ -44,8 +44,18 @@ class ExercicioSeletActivity : BaseActivity() {
             findViewById<TextView>(R.id.tvRepeticoes).text = intent.getIntExtra("repeticoes", 0).toString()
             findViewById<TextView>(R.id.tvDescanso).text = "${intent.getIntExtra("descanso", 0)}\""
         }
-        intent.getStringExtra("foco")?.takeIf { it.isNotBlank() }?.let {
-            findViewById<TextView>(R.id.tvFocoMuscular).text = "Foco Muscular: $it"
+        intent.getStringExtra("foco")?.takeIf { it.isNotBlank() }?.let { foco ->
+            findViewById<TextView>(R.id.tvFocoMuscular).text = "Foco Muscular: $foco"
+            // Mapa do corpo (frente e costas) com o músculo do exercício em vermelho
+            com.example.myapplication.treinos.CatalogoExercicios.mapaMuscular(this, foco)?.let { (frente, costas) ->
+                listOf(R.id.imgCorpoFrente to frente, R.id.imgCorpoCostas to costas).forEach { (viewId, img) ->
+                    findViewById<ImageView>(viewId).apply {
+                        imageTintList = null
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        setImageResource(img)
+                    }
+                }
+            }
         }
 
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
