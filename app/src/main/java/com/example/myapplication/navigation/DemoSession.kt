@@ -90,5 +90,8 @@ class DemoSession(context: Context) {
     var reviewTerms: Boolean
         get() = prefs.getBoolean("review_terms", false)
         set(value) { prefs.edit().putBoolean("review_terms", value).apply() }
-    fun logout() { active = false }
+    fun logout() {
+        active = false
+        com.example.myapplication.auth.AuthRepository.sair()
+    }
 }

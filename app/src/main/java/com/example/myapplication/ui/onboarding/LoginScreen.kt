@@ -18,35 +18,45 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.myapplication.auth.AuthRepository
+import com.example.myapplication.auth.PerfilUsuario
 import com.example.myapplication.ui.components.AppBackground
+import com.example.myapplication.ui.components.AppColors
 import com.example.myapplication.ui.components.AppTextField
 import com.example.myapplication.ui.components.LogoHeader
 import com.example.myapplication.ui.components.PrimaryButton
 
 @Composable
-fun LoginScreen(onEntrar: () -> Unit, onEsqueceuSenha: () -> Unit) {
-    var matricula by rememberSaveable { mutableStateOf("") }
+fun LoginScreen(onEntrar: (PerfilUsuario) -> Unit, onEsqueceuSenha: () -> Unit) {
+    var identificador by rememberSaveable { mutableStateOf("") }
     var senha by rememberSaveable { mutableStateOf("") }
     var enviado by rememberSaveable { mutableStateOf(false) }
+    var carregando by rememberSaveable { mutableStateOf(false) }
+    var erro by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val id = identificador.trim()
+    val idInvalido = id.isNotEmpty() &&
+        (if ('@' in id) !AuthRepository.emailValido(id) else !AuthRepository.matriculaValida(id))
 
     AppBackground(scroll = true) {
         LogoHeader("Olá, acesse sua conta")
 
         AppTextField(
-            label = "Matrícula",
-            value = matricula,
-            onValueChange = { matricula = it },
-            placeholder = "Digite sua matrícula",
+            label = "Matrícula ou e-mail",
+            value = identificador,
+            onValueChange = { identificador = it; erro = null },
+            placeholder = "Digite sua matrícula ou e-mail",
             icon = Icons.Default.Person,
-            error = enviado && matricula.isBlank(),
-            keyboardType = KeyboardType.Number
+            error = enviado && (id.isEmpty() || idInvalido),
+            errorMessage = if (id.isEmpty()) "Preencha este campo." else "Digite uma matrícula ou um e-mail válido.",
+            keyboardType = KeyboardType.Email
         )
         Spacer(Modifier.height(12.dp))
 
         AppTextField(
             label = "Senha",
             value = senha,
-            onValueChange = { senha = it },
+            onValueChange = { senha = it; erro = null },
             placeholder = "Digite sua senha",
             icon = Icons.Default.Lock,
             isPassword = true,
@@ -61,13 +71,31 @@ fun LoginScreen(onEntrar: () -> Unit, onEsqueceuSenha: () -> Unit) {
                 textDecoration = TextDecoration.Underline
             )
         }
-        Spacer(Modifier.height(24.dp))
 
-        PrimaryButton("Entrar") {
+        erro?.let {
+            Text(it, color = AppColors.Error, fontSize = 13.sp)
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(16.dp))
+
+        PrimaryButton(if (carregando) "Entrando..." else "Entrar") {
+            if (carregando) return@PrimaryButton
             enviado = true
-            if (matricula.isNotBlank() && senha.isNotBlank()) {
-                onEntrar()
-            }
+            if (id.isEmpty() || idInvalido || senha.isBlank()) return@PrimaryButton
+            carregando = true
+            erro = null
+            AuthRepository.entrar(
+                identificador = id,
+                senha = senha,
+                onSucesso = { perfil ->
+                    carregando = false
+                    onEntrar(perfil)
+                },
+                onErro = { mensagem ->
+                    carregando = false
+                    erro = mensagem
+                }
+            )
         }
     }
 }

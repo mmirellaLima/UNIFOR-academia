@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.myapplication.auth.PerfilUsuario
 import com.example.myapplication.navigation.*
 import com.example.myapplication.ui.onboarding.*
 import com.example.myapplication.ui.theme.AcademiaUniforTheme
@@ -52,7 +53,6 @@ class MainActivity : ComponentActivity() {
                         else -> if (intent.getBooleanExtra(AppNavigation.EXTRA_LOGIN, false)) "login" else "welcome"
                     })
                 }
-                var chooseRole by rememberSaveable { mutableStateOf(false) }
                 val pages = rememberSaveableStateHolder()
                 fun back() {
                     page = when (page) {
@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                         when (page) {
                             "welcome" -> ApresentacaoScreen(onLogin = { page = "login" }, onCadastro = { page = "register" })
                             "register" -> CadastroScreen(vm) { page = "age" }
-                            "login" -> LoginScreen(onEntrar = { chooseRole = true },
+                            "login" -> LoginScreen(onEntrar = { perfil -> entrar(session, perfil) },
                                 onEsqueceuSenha = { AppNavigation.recovery(this@MainActivity) })
                             "age" -> IdadeScreen(vm, onVoltar = { back() }, onAvancar = { page = "weight" })
                             "weight" -> PesoScreen(vm, onVoltar = { back() },
@@ -87,39 +87,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (chooseRole) {
-                    AlertDialog(
-                        onDismissRequest = { chooseRole = false },
-                        title = { Text(stringResource(R.string.flow_demo_title)) },
-                        text = {
-                            androidx.compose.foundation.layout.Column {
-                                TextButton(onClick = {
-                                    chooseRole = false
-                                    session.enterDemo(AccessRole.STUDENT)
-                                    AppNavigation.home(this@MainActivity)
-                                    finish()
-                                }) { Text(stringResource(R.string.flow_demo_student)) }
-                                TextButton(onClick = {
-                                    chooseRole = false
-                                    session.enterDemo(AccessRole.ADMIN)
-                                    AppNavigation.home(this@MainActivity)
-                                    finish()
-                                }) { Text(stringResource(R.string.flow_demo_admin)) }
-                                if (session.hasDraft()) TextButton(onClick = {
-                                    chooseRole = false
-                                    session.resumeRegistration()
-                                    AppNavigation.resumeSetup(this@MainActivity, session.step)
-                                    finish()
-                                }) { Text(stringResource(R.string.flow_resume)) }
-                            }
-                        },
-                        confirmButton = {},
-                        dismissButton = { TextButton(onClick = { chooseRole = false }) { Text(stringResource(R.string.flow_cancel)) } }
-                    )
-                }
             }
         }
     }
+    /** Depois do login no Firebase: admin vai para a área do administrador; aluno retoma o cadastro pendente ou vai para o início. */
+    private fun entrar(session: DemoSession, perfil: PerfilUsuario) {
+        if (perfil.isAdmin) {
+            session.enterDemo(AccessRole.ADMIN)
+            AppNavigation.home(this)
+        } else if (session.hasDraft() && session.registration == perfil.matricula) {
+            session.resumeRegistration()
+            AppNavigation.resumeSetup(this, session.step)
+        } else {
+            session.enterDemo(AccessRole.STUDENT)
+            AppNavigation.home(this)
+        }
+        finish()
+    }
+
     override fun onResume() {
         super.onResume()
         val session = DemoSession(this)
