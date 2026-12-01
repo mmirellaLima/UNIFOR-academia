@@ -60,7 +60,7 @@ object AuthRepository {
         matriculaRef.get()
             .addOnSuccessListener { existente ->
                 if (existente.exists()) {
-                    onErro("Esta matrícula já está cadastrada.")
+                    onErro("Usuário já cadastrado")
                     return@addOnSuccessListener
                 }
                 auth.createUserWithEmailAndPassword(emailLimpo, senha)
