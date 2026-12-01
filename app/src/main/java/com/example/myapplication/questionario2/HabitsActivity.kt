@@ -3,7 +3,6 @@ package com.example.myapplication.questionario2
 import com.example.myapplication.R
 
 import android.os.Bundle
-import android.content.Intent
 import android.widget.Toast
 import com.google.android.material.button.MaterialButton
 
@@ -59,7 +58,7 @@ class HabitsActivity : CadastroActivity() {
     }
 
     override fun onAnswerConfirmed() {
-        startActivity(Intent(this, SurgeryActivity::class.java))
+        abrirEtapa(SurgeryActivity::class.java)
     }
 
     override fun validateAnswer(): Boolean {

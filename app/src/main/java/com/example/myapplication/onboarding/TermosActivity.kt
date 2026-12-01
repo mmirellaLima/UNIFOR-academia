@@ -49,8 +49,9 @@ class TermosActivity : com.example.myapplication.BaseActivity() {
         if (savedInstanceState == null) checkbox.isChecked = if (reviewing) session.reviewTerms else session.termsAccepted
         fun advanceFromTerms() {
                 if (reviewing) {
-                    session.completeHealthReview()
-                    AppNavigation.finishReview(this)
+                    session.reviewTerms = true
+                    startActivity(Intent(this, com.example.myapplication.questionario2.Questionario2Activity::class.java)
+                        .putExtra(AppNavigation.EXTRA_RETAKE, true))
                 } else {
                     session.termsAccepted = true
                     AppNavigation.setup(this, SetupStep.SOURCE)

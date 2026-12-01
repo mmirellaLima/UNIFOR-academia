@@ -2,7 +2,6 @@ package com.example.myapplication.questionario2
 
 import com.example.myapplication.R
 
-import android.content.Intent
 
 class PainActivity : PerguntaComDetalhesActivity() {
     override val screenLayout = R.layout.q2_activity_pain
@@ -12,6 +11,6 @@ class PainActivity : PerguntaComDetalhesActivity() {
     override val detailError = R.string.q2_pain_error
 
     override fun abrirProximaTela() {
-        startActivity(Intent(this, HabitsActivity::class.java))
+        abrirEtapa(HabitsActivity::class.java)
     }
 }

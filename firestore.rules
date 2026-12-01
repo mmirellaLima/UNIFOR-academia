@@ -19,6 +19,18 @@ service cloud.firestore {
       allow update: if request.auth != null && request.auth.uid == uid
                     && request.resource.data.papel == resource.data.papel;
 
+      // Avatar reduzido no Spark. Não carrega a imagem ao consultar o perfil principal.
+      match /perfil/foto {
+        allow read, delete: if request.auth != null && request.auth.uid == uid;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['imagem', 'tipo', 'atualizadoEm'])
+          && request.resource.data.imagem is bytes
+          && request.resource.data.imagem.size() > 0
+          && request.resource.data.imagem.size() <= 102400
+          && request.resource.data.tipo == 'image/jpeg'
+          && request.resource.data.atualizadoEm == request.time;
+      }
+
       // Treinos do aluno (RF10): o admin monta; o aluno só lê os seus.
       match /treinos/{letra} {
         allow read: if (request.auth != null && request.auth.uid == uid) || isAdmin();

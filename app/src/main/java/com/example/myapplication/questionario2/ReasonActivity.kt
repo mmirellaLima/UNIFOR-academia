@@ -2,7 +2,6 @@ package com.example.myapplication.questionario2
 
 import com.example.myapplication.R
 
-import android.content.Intent
 
 /** Reuses the registration form behavior with the reasons for choosing the gym. */
 class ReasonActivity : CadastroActivity() {
@@ -13,6 +12,6 @@ class ReasonActivity : CadastroActivity() {
     override val otherError = R.string.q2_describe_reason
 
     override fun onAnswerConfirmed() {
-        startActivity(Intent(this, FrequencyActivity::class.java))
+        abrirEtapa(FrequencyActivity::class.java)
     }
 }
