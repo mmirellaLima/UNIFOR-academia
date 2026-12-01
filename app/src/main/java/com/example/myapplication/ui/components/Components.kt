@@ -135,6 +135,7 @@ fun AppTextField(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     error: Boolean = false,
+    errorMessage: String = "Preencha este campo.",
     isPassword: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text
 ) {
@@ -176,6 +177,6 @@ fun AppTextField(
                 cursorColor = Color.White
             )
         )
-        if (error) Text("Preencha este campo.", color = AppColors.Error, fontSize = 12.sp)
+        if (error) Text(errorMessage, color = AppColors.Error, fontSize = 12.sp)
     }
 }

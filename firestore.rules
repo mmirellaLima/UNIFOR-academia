@@ -1,0 +1,25 @@
+// Regras sugeridas para o Firestore do projeto academiaunifordb (login e cadastro).
+// Ainda NÃO publicadas: o banco está em modo de teste. Para aplicar, cole no console do Firebase
+// (Firestore Database > Regras) ou use `firebase deploy --only firestore:rules`.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Perfil do usuário: só o próprio usuário lê e escreve.
+    // Ninguém consegue se promover a admin pelo app; isso é feito pelo console.
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.papel == 'aluno';
+      allow update: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.papel == resource.data.papel;
+    }
+
+    // Matrícula -> e-mail: leitura pública para permitir entrar pela matrícula
+    // e checar se a matrícula já existe no cadastro.
+    match /matriculas/{matricula} {
+      allow get: if true;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+    }
+  }
+}
