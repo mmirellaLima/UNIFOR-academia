@@ -12,9 +12,12 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.myapplication.R
 import com.example.myapplication.BaseActivity
+import com.example.myapplication.aulas.Aula
+import com.example.myapplication.aulas.AulasRepository
+import com.google.firebase.firestore.ListenerRegistration
 
 class FeedActivity : BaseActivity() {
-    private val classRenderers = mutableListOf<() -> Unit>()
+    private var escutaAulas: ListenerRegistration? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,35 +39,60 @@ class FeedActivity : BaseActivity() {
                 AppNavigation.exercise(this, getString(title))
             }
         }
-        bindClass("jiu", R.id.feed_jiu_action, R.id.feed_jiu_seats, 5, false)
-        bindClass("pilates", R.id.feed_pilates_action, R.id.feed_pilates_seats, 4, true)
         com.example.myapplication.navigation.FontAccessibility.bind(this, R.id.feed_font)
         AppNavigation.dashboardBack(this)
     }
 
-    private fun bindClass(key: String, buttonId: Int, seatsId: Int, capacity: Int, initial: Boolean) {
-        val preferences = getSharedPreferences("feed_demo_classes", MODE_PRIVATE)
-        val button = findViewById<AppCompatButton>(buttonId)
-        val seats = findViewById<TextView>(seatsId)
-        fun render() {
-            val enrolled = preferences.getBoolean(key, initial)
-            button.setText(if (enrolled) R.string.feed_leave else R.string.feed_join)
-            val color = android.graphics.Color.parseColor(if (enrolled) "#B93630" else "#3E46F4")
-            button.backgroundTintList = android.content.res.ColorStateList.valueOf(color)
-            seats.text = getString(R.string.feed_vacancies, capacity - if (enrolled) 1 else 0)
-            seats.setTextColor(android.graphics.Color.parseColor(if (enrolled) "#90FF63" else "#4A52FF"))
-        }
-        classRenderers.add { render() }
-        render()
-        button.setOnClickListener {
-            if (supportFragmentManager.findFragmentByTag(ClassEnrollmentDialog.TAG) == null) {
-                ClassEnrollmentDialog.forClass(key, leaving = preferences.getBoolean(key, initial)).showNow(supportFragmentManager, ClassEnrollmentDialog.TAG)
+    override fun onStart() {
+        super.onStart()
+        // Aulas de hoje e amanhã (RF09); a lista atualiza sozinha quando as vagas mudam
+        val hoje = AulasRepository.dia(0)
+        escutaAulas = AulasRepository.observar(listOf(hoje, AulasRepository.dia(1)), onMudou = { aulas ->
+            mostrarAulas(aulas.filter { it.status != Aula.STATUS_CANCELADA }, hoje)
+        }, onErro = { mensagem ->
+            findViewById<TextView>(R.id.feed_aulas_vazio).apply { visibility = View.VISIBLE; text = mensagem }
+        })
+    }
+
+    override fun onStop() {
+        escutaAulas?.remove()
+        escutaAulas = null
+        super.onStop()
+    }
+
+    private fun mostrarAulas(aulas: List<Aula>, hoje: String) {
+        val lista = findViewById<android.widget.LinearLayout>(R.id.feed_aulas)
+        lista.removeAllViews()
+        val uid = AulasRepository.uidAtual
+        aulas.forEach { aula ->
+            val card = layoutInflater.inflate(R.layout.item_aula_feed, lista, false)
+            val inscrito = aula.inscrito(uid)
+            card.findViewById<android.widget.ImageView>(R.id.aula_foto).setImageResource(aula.foto)
+            card.findViewById<TextView>(R.id.aula_nome).text = aula.nome
+            card.findViewById<TextView>(R.id.aula_professor).text = aula.professor
+            card.findViewById<TextView>(R.id.aula_horario).text =
+                (if (aula.data == hoje) "Hoje" else "Amanhã") + " · " + aula.horario
+            card.findViewById<TextView>(R.id.aula_vagas).apply {
+                text = if (aula.lotada && !inscrito) "Lotada" else getString(R.string.feed_vacancies, aula.vagasRestantes)
+                setTextColor(android.graphics.Color.parseColor(if (inscrito) "#90FF63" else "#4A52FF"))
             }
+            card.findViewById<AppCompatButton>(R.id.aula_acao).apply {
+                setText(if (inscrito) R.string.feed_leave else R.string.feed_join)
+                val cor = if (inscrito) "#B93630" else if (aula.lotada) "#55555C" else "#3E46F4"
+                backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(cor))
+                isEnabled = inscrito || !aula.lotada
+                setOnClickListener {
+                    if (supportFragmentManager.findFragmentByTag(ClassEnrollmentDialog.TAG) == null) {
+                        ClassEnrollmentDialog.paraAula(aula, saindo = inscrito)
+                            .showNow(supportFragmentManager, ClassEnrollmentDialog.TAG)
+                    }
+                }
+            }
+            lista.addView(card)
+        }
+        findViewById<TextView>(R.id.feed_aulas_vazio).apply {
+            visibility = if (aulas.isEmpty()) View.VISIBLE else View.GONE
+            text = "Nenhuma aula marcada para hoje ou amanhã."
         }
     }
-
-    fun onClassEnrollmentChanged() {
-        classRenderers.forEach { it() }
-    }
-
 }

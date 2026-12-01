@@ -5,6 +5,10 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.LinearLayout
+import com.example.myapplication.aulas.Aula
+import com.example.myapplication.aulas.AulasRepository
+import com.google.firebase.firestore.ListenerRegistration
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -46,36 +50,48 @@ class AdminAgendaActivity : AppCompatActivity() {
             onBackPressedDispatcher.onBackPressed()
         }
 
-        bindActivity(R.id.agenda_today_strength, AdminActivityPreview.STRENGTH)
-        bindActivity(R.id.agenda_today_yoga, AdminActivityPreview.YOGA)
-        bindActivity(R.id.agenda_tomorrow_strength, AdminActivityPreview.STRENGTH_TOMORROW)
-        bindActivity(R.id.agenda_tomorrow_yoga, AdminActivityPreview.YOGA_TOMORROW)
-
-        for (id in intArrayOf(R.id.agenda_add_today, R.id.agenda_add_tomorrow)) {
-            findViewById<View>(id)?.setOnClickListener {
-                showPanel(AdminActivityPreview.FUNCTIONAL, create = true)
-            }
-        }
+        // Aulas de hoje e de amanhã vindas do Firestore (RF09)
+        findViewById<View>(R.id.agenda_add_today)?.setOnClickListener { abrirPainel(AdminActivityDialog.novaAula(AulasRepository.dia(0), alturaNavegacao())) }
+        findViewById<View>(R.id.agenda_add_tomorrow)?.setOnClickListener { abrirPainel(AdminActivityDialog.novaAula(AulasRepository.dia(1), alturaNavegacao())) }
 
         com.example.myapplication.navigation.FontAccessibility.bind(this, R.id.accessibility_action)
 
         setupBottomNavigation()
     }
 
-    private fun bindActivity(id: Int, preview: AdminActivityPreview) {
-        findViewById<View>(id)?.apply {
-            findViewById<TextView>(R.id.admin_time)?.setText(preview.time)
-            findViewById<TextView>(R.id.admin_students)?.setText(preview.students)
-            contentDescription = getString(R.string.admin_open_activity, getString(preview.title))
-            setOnClickListener { showPanel(preview) }
+    private var escuta: ListenerRegistration? = null
+
+    override fun onStart() {
+        super.onStart()
+        val hoje = AulasRepository.dia(0)
+        val amanha = AulasRepository.dia(1)
+        escuta = AulasRepository.observar(listOf(hoje, amanha), onMudou = { aulas ->
+            mostrar(R.id.agenda_today_list, R.id.agenda_today_empty, aulas.filter { it.data == hoje })
+            mostrar(R.id.agenda_tomorrow_list, R.id.agenda_tomorrow_empty, aulas.filter { it.data == amanha })
+        }, onErro = { mensagem ->
+            listOf(R.id.agenda_today_empty, R.id.agenda_tomorrow_empty).forEach {
+                findViewById<TextView>(it).apply { visibility = View.VISIBLE; text = mensagem }
+            }
+        })
+    }
+
+    override fun onStop() {
+        escuta?.remove()
+        escuta = null
+        super.onStop()
+    }
+
+    private fun mostrar(listaId: Int, vazioId: Int, aulas: List<Aula>) {
+        AulasAdminUi.preencher(this, findViewById(listaId), findViewById(vazioId), aulas) { aula ->
+            abrirPainel(AdminActivityDialog.paraAula(aula, alturaNavegacao()))
         }
     }
 
-    private fun showPanel(preview: AdminActivityPreview, create: Boolean = false) {
+    private fun alturaNavegacao() = findViewById<View>(R.id.bottom_navigation)?.height ?: 0
+
+    private fun abrirPainel(painel: AdminActivityDialog) {
         if (supportFragmentManager.findFragmentByTag(AdminActivityDialog.TAG) != null) return
-        AdminActivityDialog.newInstance(preview, create, -1,
-            findViewById<View>(R.id.bottom_navigation)?.height ?: 0
-        ).show(supportFragmentManager, AdminActivityDialog.TAG)
+        painel.show(supportFragmentManager, AdminActivityDialog.TAG)
     }
 
     private fun setupBottomNavigation() {

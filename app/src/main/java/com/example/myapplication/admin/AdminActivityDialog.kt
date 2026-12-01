@@ -21,6 +21,9 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import android.widget.Toast
+import com.example.myapplication.aulas.Aula
+import com.example.myapplication.aulas.AulasRepository
 
 /** Compact activity panels, anchored in the same positions as the reference images. */
 class AdminActivityDialog : AppCompatDialogFragment() {
@@ -66,19 +69,49 @@ class AdminActivityDialog : AppCompatDialogFragment() {
         capacity.isVisible = !createMode
         capacitySelector.isVisible = createMode
         teacherSelector.setText(if (createMode) R.string.admin_add_teacher else R.string.admin_substitute_teacher)
+        // Aula real do Firestore (RF09): preenche o painel com os dados dela
+        val aulaId = arguments?.getString(ARG_AULA_ID)
+        if (!createMode && aulaId != null) {
+            val args = requireArguments()
+            displayTitle.text = args.getString(ARG_NOME)
+            time.text = args.getString(ARG_HORARIO)
+            val vagas = args.getInt(ARG_VAGAS)
+            val inscritos = args.getInt(ARG_INSCRITOS)
+            stats.findViewById<TextView>(R.id.admin_students).text = inscritos.toString()
+            stats.findViewById<TextView>(R.id.admin_room).text = args.getString(ARG_SALA).orEmpty().ifBlank { "--" }
+            teacher.text = args.getString(ARG_PROFESSOR)
+            capacity.text = "$inscritos / $vagas Vagas Preenchidas"
+            statusSelector.text = args.getString(ARG_STATUS) ?: Aula.STATUS_AGENDADA
+        }
         val cancel = view.findViewById<TextView>(R.id.admin_cancel)
         cancel.setText(if (createMode) R.string.admin_cancel else R.string.admin_cancel_activity)
-        cancel.setOnClickListener { dismiss() }
+        cancel.setOnClickListener {
+            if (createMode || aulaId == null) dismiss() else confirmarExclusao(aulaId)
+        }
         val primary = view.findViewById<TextView>(R.id.admin_primary_action)
         primary.setText(if (createMode) R.string.admin_add_activity else R.string.admin_collapse_activity)
-        primary.setOnClickListener { dismiss() }
-        teacherSelector.setOnClickListener { showSelector(teacherSelector, R.array.admin_teachers) }
+        primary.setOnClickListener {
+            if (createMode && arguments?.getString(ARG_DATA) != null) salvarNovaAula(title, time, teacherSelector, capacitySelector, primary)
+            else dismiss()
+        }
+        teacherSelector.setOnClickListener {
+            showSelector(teacherSelector, R.array.admin_teachers) { professor ->
+                if (aulaId != null && !createMode) {
+                    teacher.text = professor
+                    atualizar(aulaId, mapOf("professor" to professor), "Professor alterado para $professor")
+                }
+            }
+        }
         capacitySelector.setOnClickListener { showSelector(capacitySelector, R.array.admin_capacities) }
-        statusSelector.setOnClickListener { showSelector(statusSelector, R.array.admin_statuses) }
+        statusSelector.setOnClickListener {
+            showSelector(statusSelector, R.array.admin_statuses) { status ->
+                if (aulaId != null && !createMode) atualizar(aulaId, mapOf("status" to status), "Status: $status")
+            }
+        }
         if (createMode) {
             time.isClickable = true
             time.isFocusable = true
-            time.setOnClickListener { showSelector(time, R.array.admin_times, calendar = true) }
+            time.setOnClickListener { showSelector(time, R.array.admin_times) }
         }
         savedInstanceState?.let { state ->
             for (id in SELECTOR_IDS) {
@@ -119,7 +152,57 @@ class AdminActivityDialog : AppCompatDialogFragment() {
         }
     }
 
-    private fun showSelector(anchor: TextView, @ArrayRes choices: Int, calendar: Boolean = false) {
+    private fun salvarNovaAula(title: EditText, time: TextView, teacher: TextView, capacity: TextView, botao: TextView) {
+        val nome = title.text.toString().trim()
+        val horario = time.text.toString()
+        val professor = teacher.text.toString()
+        val vagas = capacity.text.toString().trim().toIntOrNull()
+        val erro = when {
+            nome.isEmpty() -> "Digite o nome da atividade."
+            horario !in resources.getStringArray(R.array.admin_times) -> "Escolha o horário."
+            professor !in resources.getStringArray(R.array.admin_teachers) -> "Escolha o professor."
+            vagas == null -> "Escolha o número de vagas."
+            else -> null
+        }
+        if (erro != null) {
+            Toast.makeText(requireContext(), erro, Toast.LENGTH_SHORT).show()
+            return
+        }
+        botao.isEnabled = false
+        AulasRepository.criar(nome, professor, "", requireArguments().getString(ARG_DATA)!!, horario, vagas!!,
+            onSucesso = {
+                Toast.makeText(requireContext(), "Aula \"$nome\" criada", Toast.LENGTH_SHORT).show()
+                dismissAllowingStateLoss()
+            },
+            onErro = { mensagem ->
+                botao.isEnabled = true
+                Toast.makeText(requireContext(), mensagem, Toast.LENGTH_LONG).show()
+            })
+    }
+
+    private fun atualizar(aulaId: String, campos: Map<String, Any>, sucesso: String) {
+        AulasRepository.atualizar(aulaId, campos,
+            onSucesso = { context?.let { Toast.makeText(it, sucesso, Toast.LENGTH_SHORT).show() } },
+            onErro = { mensagem -> context?.let { Toast.makeText(it, mensagem, Toast.LENGTH_LONG).show() } })
+    }
+
+    private fun confirmarExclusao(aulaId: String) {
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("Cancelar atividade?")
+            .setMessage("A aula será removida da agenda e os alunos inscritos perdem a vaga. Isso não pode ser desfeito.")
+            .setNegativeButton("Voltar", null)
+            .setPositiveButton("Cancelar atividade") { _, _ ->
+                AulasRepository.excluir(aulaId,
+                    onSucesso = {
+                        context?.let { Toast.makeText(it, "Atividade cancelada", Toast.LENGTH_SHORT).show() }
+                        dismissAllowingStateLoss()
+                    },
+                    onErro = { mensagem -> context?.let { Toast.makeText(it, mensagem, Toast.LENGTH_LONG).show() } })
+            }
+            .show()
+    }
+
+    private fun showSelector(anchor: TextView, @ArrayRes choices: Int, calendar: Boolean = false, onEscolha: ((String) -> Unit)? = null) {
         selector?.dismiss()
         val options = resources.getStringArray(choices)
         selector = ListPopupWindow(requireContext()).apply {
@@ -132,6 +215,7 @@ class AdminActivityDialog : AppCompatDialogFragment() {
             setOnItemClickListener { _, _, position, _ ->
                 anchor.text = options[position]
                 dismiss()
+                onEscolha?.invoke(options[position])
                 if (calendar && childFragmentManager.findFragmentByTag(AdminCalendarDialog.TAG) == null) {
                     AdminCalendarDialog().show(childFragmentManager, AdminCalendarDialog.TAG)
                 }
@@ -163,6 +247,37 @@ class AdminActivityDialog : AppCompatDialogFragment() {
         private const val ARG_ANCHOR = "anchor"
         private const val ARG_NAVIGATION = "navigation"
         private val SELECTOR_IDS = intArrayOf(R.id.admin_teacher_selector, R.id.admin_capacity_selector, R.id.admin_status_selector, R.id.admin_time)
+
+        private const val ARG_AULA_ID = "aula_id"
+        private const val ARG_NOME = "nome"
+        private const val ARG_HORARIO = "horario"
+        private const val ARG_PROFESSOR = "professor"
+        private const val ARG_SALA = "sala"
+        private const val ARG_VAGAS = "vagas"
+        private const val ARG_INSCRITOS = "inscritos"
+        private const val ARG_STATUS = "status"
+        private const val ARG_DATA = "data"
+
+        /** Painel de uma aula que já existe no Firestore. */
+        internal fun paraAula(aula: Aula, navigation: Int) =
+            newInstance(AdminActivityPreview.FUNCTIONAL, false, -1, navigation).apply {
+                requireArguments().apply {
+                    putString(ARG_AULA_ID, aula.id)
+                    putString(ARG_NOME, aula.nome)
+                    putString(ARG_HORARIO, aula.horario)
+                    putString(ARG_PROFESSOR, aula.professor)
+                    putString(ARG_SALA, aula.sala)
+                    putInt(ARG_VAGAS, aula.vagas)
+                    putInt(ARG_INSCRITOS, aula.inscritos.size)
+                    putString(ARG_STATUS, aula.status)
+                }
+            }
+
+        /** Painel para criar uma aula na data dada (yyyy-MM-dd). */
+        internal fun novaAula(data: String, navigation: Int) =
+            newInstance(AdminActivityPreview.FUNCTIONAL, true, -1, navigation).apply {
+                requireArguments().putString(ARG_DATA, data)
+            }
 
         internal fun newInstance(sample: AdminActivityPreview, create: Boolean, anchor: Int, navigation: Int) =
             AdminActivityDialog().apply {

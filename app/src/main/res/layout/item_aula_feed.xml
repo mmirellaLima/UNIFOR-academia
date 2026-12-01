@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Card de uma aula no feed do aluno (mesmo visual dos cards que antes eram fixos). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="124dp"
+    android:layout_marginTop="20dp"
+    android:padding="12dp"
+    android:orientation="vertical"
+    android:background="@drawable/feed_class">
+
+    <TextView
+        android:id="@+id/aula_vagas"
+        style="@style/FeedText"
+        android:layout_gravity="end"
+        android:textSize="11sp"
+        android:textColor="#444BFF" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/aula_foto"
+            android:layout_width="86dp"
+            android:layout_height="78dp"
+            android:padding="0dp"
+            android:background="@drawable/feed_photo"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:orientation="vertical">
+
+            <TextView android:id="@+id/aula_nome" style="@style/FeedTitle" />
+            <TextView android:id="@+id/aula_professor" style="@style/FeedText" android:textSize="11sp" />
+            <TextView android:id="@+id/aula_horario" style="@style/FeedText" android:textSize="11sp" android:textColor="#939398" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/aula_acao"
+                style="@style/FeedButton"
+                android:layout_height="48dp"
+                android:minHeight="0dp"
+                android:layout_marginTop="4dp"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

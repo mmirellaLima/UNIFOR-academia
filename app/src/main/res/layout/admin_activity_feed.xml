@@ -94,6 +94,7 @@
                         style="@style/AdminText.Value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:id="@+id/admin_home_count"
                         android:text="@string/admin_today_count"
                         android:textSize="@dimen/admin_name_size" />
                     <TextView
@@ -116,6 +117,7 @@
                         style="@style/AdminText.Value"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:id="@+id/admin_home_minutes"
                         android:text="@string/admin_total_minutes"
                         android:textSize="@dimen/admin_name_size" />
                     <TextView
@@ -251,18 +253,19 @@
                 android:layout_marginTop="@dimen/admin_today_gap"
                 android:accessibilityHeading="true"
                 android:text="@string/admin_today" />
-            <include
-                android:id="@+id/admin_strength_activity"
-                layout="@layout/admin_today_activity"
+            <!-- Aulas de hoje vindas do Firestore (admin_today_activity.xml por aula) -->
+            <LinearLayout
+                android:id="@+id/admin_home_today_list"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
-            <include
-                android:id="@+id/admin_yoga_activity"
-                layout="@layout/admin_yoga_activity"
+                android:orientation="vertical" />
+            <TextView
+                android:id="@+id/admin_home_today_empty"
+                style="@style/AdminText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
+                android:layout_marginTop="@dimen/admin_activity_gap"
+                android:text="Carregando aulas..." />
             <FrameLayout
                 android:id="@+id/admin_add_activity_row"
                 android:layout_width="match_parent"

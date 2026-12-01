@@ -153,18 +153,19 @@
                 android:layout_marginTop="12dp"
                 android:accessibilityHeading="true"
                 android:text="@string/admin_today" />
-            <include
-                android:id="@+id/agenda_today_strength"
-                layout="@layout/admin_today_activity"
+            <!-- Aulas de hoje vindas do Firestore (admin_today_activity.xml por aula) -->
+            <LinearLayout
+                android:id="@+id/agenda_today_list"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
-            <include
-                android:id="@+id/agenda_today_yoga"
-                layout="@layout/admin_yoga_activity"
+                android:orientation="vertical" />
+            <TextView
+                android:id="@+id/agenda_today_empty"
+                style="@style/AdminText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
+                android:layout_marginTop="@dimen/admin_activity_gap"
+                android:text="Carregando aulas..." />
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/agenda_add_today"
                 style="@style/AdminButton"
@@ -180,18 +181,18 @@
                 android:layout_marginTop="30dp"
                 android:accessibilityHeading="true"
                 android:text="@string/admin_tomorrow" />
-            <include
-                android:id="@+id/agenda_tomorrow_strength"
-                layout="@layout/admin_today_activity"
+            <LinearLayout
+                android:id="@+id/agenda_tomorrow_list"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
-            <include
-                android:id="@+id/agenda_tomorrow_yoga"
-                layout="@layout/admin_yoga_activity"
+                android:orientation="vertical" />
+            <TextView
+                android:id="@+id/agenda_tomorrow_empty"
+                style="@style/AdminText"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/admin_activity_gap" />
+                android:layout_marginTop="@dimen/admin_activity_gap"
+                android:text="Carregando aulas..." />
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/agenda_add_tomorrow"
                 style="@style/AdminButton"

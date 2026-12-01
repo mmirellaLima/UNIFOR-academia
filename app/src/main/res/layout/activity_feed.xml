@@ -73,30 +73,9 @@
         <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_chevron" android:importantForAccessibility="no" />
       </LinearLayout>
       <TextView style="@style/FeedTitle" android:layout_marginTop="26dp" android:layout_marginBottom="8dp" android:text="@string/feed_classes" />
-      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="124dp" android:layout_marginTop="20dp" android:padding="12dp" android:orientation="vertical" android:background="@drawable/feed_class">
-        <TextView android:id="@+id/feed_jiu_seats" style="@style/FeedText" android:layout_gravity="end" android:text="Vagas 5" android:textSize="11sp" android:textColor="#444BFF" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-          <ImageView android:layout_width="86dp" android:layout_height="78dp" android:padding="0dp" android:background="@drawable/feed_photo" android:src="@drawable/feed_jiu_jitsu" android:importantForAccessibility="no" android:scaleType="centerCrop" />
-          <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:orientation="vertical">
-            <TextView style="@style/FeedTitle" android:text="@string/feed_jiu" />
-            <TextView style="@style/FeedText" android:text="@string/feed_jiu_teacher" android:textSize="11sp" />
-            <TextView style="@style/FeedText" android:text="@string/feed_jiu_time" android:textSize="11sp" android:textColor="#939398" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/feed_jiu_action" style="@style/FeedButton" android:layout_height="48dp" android:minHeight="0dp" android:layout_marginTop="4dp" android:text="@string/feed_join" android:textSize="11sp" />
-          </LinearLayout>
-        </LinearLayout>
-      </LinearLayout>
-      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="124dp" android:layout_marginTop="20dp" android:padding="12dp" android:orientation="vertical" android:background="@drawable/feed_class">
-        <TextView android:id="@+id/feed_pilates_seats" style="@style/FeedText" android:layout_gravity="end" android:text="Vagas 3" android:textSize="11sp" android:textColor="#444BFF" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-          <ImageView android:layout_width="86dp" android:layout_height="78dp" android:padding="0dp" android:background="@drawable/feed_photo" android:src="@drawable/feed_pilates" android:importantForAccessibility="no" android:scaleType="centerCrop" />
-          <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="14dp" android:orientation="vertical">
-            <TextView style="@style/FeedTitle" android:text="@string/feed_pilates" />
-            <TextView style="@style/FeedText" android:text="@string/feed_pilates_teacher" android:textSize="11sp" />
-            <TextView style="@style/FeedText" android:text="@string/feed_pilates_time" android:textSize="11sp" android:textColor="#939398" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/feed_pilates_action" style="@style/FeedButton" android:layout_height="48dp" android:minHeight="0dp" android:layout_marginTop="4dp" android:text="@string/feed_leave" android:textSize="11sp" />
-          </LinearLayout>
-        </LinearLayout>
-      </LinearLayout>
+      <!-- Aulas de hoje e amanhã vindas do Firestore (item_aula_feed.xml) -->
+      <LinearLayout android:id="@+id/feed_aulas" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+      <TextView android:id="@+id/feed_aulas_vazio" style="@style/FeedText" android:layout_marginTop="12dp" android:text="Carregando aulas..." android:textColor="#939398" />
     </LinearLayout>
   </androidx.core.widget.NestedScrollView>
 <include
