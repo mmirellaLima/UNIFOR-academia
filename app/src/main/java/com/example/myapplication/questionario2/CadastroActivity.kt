@@ -234,15 +234,19 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
         editor.apply()
     }
 
+    private fun resourceKey(id: Int): String? =
+        if (id == View.NO_ID) null else runCatching { resources.getResourceEntryName(id) }.getOrNull()
+
     private fun persistDraft() {
         if (!ready || !mesmaConta()) return
         val editor = draft.edit()
         fun save(view: View) {
-            if (view.id != View.NO_ID) {
-                val key = resources.getResourceEntryName(view.id)
-                when (view) {
-                    is EditText -> editor.putString("text_$key", view.text.toString())
-                    is CompoundButton -> editor.putBoolean("checked_$key", view.isChecked)
+            if (view is EditText || view is CompoundButton) {
+                resourceKey(view.id)?.let { key ->
+                    when (view) {
+                        is EditText -> editor.putString("text_$key", view.text.toString())
+                        is CompoundButton -> editor.putBoolean("checked_$key", view.isChecked)
+                    }
                 }
             }
             if (view is ViewGroup) for (i in 0 until view.childCount) save(view.getChildAt(i))
@@ -253,11 +257,12 @@ abstract class CadastroActivity : com.example.myapplication.BaseActivity() {
     }
 
     private fun restoreDraft(view: View) {
-        if (view.id != View.NO_ID) {
-            val key = resources.getResourceEntryName(view.id)
-            when (view) {
-                is EditText -> if (draft.contains("text_$key")) view.setText(draft.getString("text_$key", ""))
-                is CompoundButton -> if (draft.contains("checked_$key")) view.isChecked = draft.getBoolean("checked_$key", false)
+        if (view is EditText || view is CompoundButton) {
+            resourceKey(view.id)?.let { key ->
+                when (view) {
+                    is EditText -> if (draft.contains("text_$key")) view.setText(draft.getString("text_$key", ""))
+                    is CompoundButton -> if (draft.contains("checked_$key")) view.isChecked = draft.getBoolean("checked_$key", false)
+                }
             }
         }
         if (view is ViewGroup) for (i in 0 until view.childCount) restoreDraft(view.getChildAt(i))
