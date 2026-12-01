@@ -43,6 +43,7 @@
                     android:paddingHorizontal="16dp"
                     android:background="@drawable/admin_instructor_header">
                     <ImageView
+                        android:id="@+id/admin_workouts_avatar"
                         android:layout_width="76dp"
                         android:layout_height="76dp"
                         android:src="@drawable/admin_ic_avatar"
@@ -54,6 +55,7 @@
                         android:layout_marginStart="12dp"
                         android:orientation="vertical">
                         <TextView
+                            android:id="@+id/admin_workouts_name"
                             style="@style/AdminText.Heading"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

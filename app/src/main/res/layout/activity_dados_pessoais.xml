@@ -82,6 +82,7 @@
             android:paddingHorizontal="16dp">
 
             <ImageView
+                android:id="@+id/imgAvatar"
                 android:layout_width="56dp"
                 android:layout_height="56dp"
                 android:background="@drawable/bg_dp_avatar"

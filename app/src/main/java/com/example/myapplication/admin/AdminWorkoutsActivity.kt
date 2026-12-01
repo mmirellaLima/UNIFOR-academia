@@ -13,9 +13,11 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.example.myapplication.R
-import com.example.myapplication.navigation.AccessRole
+import com.example.myapplication.auth.AuthRepository
 import com.example.myapplication.navigation.AppNavigation
 import com.example.myapplication.navigation.DemoSession
+import com.example.myapplication.navigation.FontAccessibility
+import com.example.myapplication.perfil.AvatarUi
 
 class AdminWorkoutsActivity : AppCompatActivity() {
 
@@ -23,8 +25,6 @@ class AdminWorkoutsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_admin_workouts)
-
-        DemoSession(this).enterDemo(AccessRole.ADMIN)
 
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = false
@@ -52,20 +52,32 @@ class AdminWorkoutsActivity : AppCompatActivity() {
             findViewById<View>(id)?.setOnClickListener { AdminTreinoEditorActivity.abrir(this, letra) }
         }
 
-        com.example.myapplication.navigation.FontAccessibility.bind(this, R.id.accessibility_action)
-
+        FontAccessibility.bind(this, R.id.accessibility_action)
         setupBottomNavigation()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val sessao = DemoSession(this)
+        val tvNome = findViewById<TextView>(R.id.admin_workouts_name)
+        tvNome.text = sessao.displayName
+        AvatarUi.carregar(this, findViewById(R.id.admin_workouts_avatar))
+        AuthRepository.carregarDadosConta(
+            onSucesso = { perfil ->
+                if (isDestroyed || perfil == null || perfil.nome.isBlank()) return@carregarDadosConta
+                sessao.salvarUsuario(perfil.nome, perfil.matricula.ifBlank { sessao.usuarioMatricula })
+                tvNome.text = perfil.nome
+            }
+        )
     }
 
     private fun setupBottomNavigation() {
         val nav = findViewById<View>(R.id.bottom_navigation) ?: return
 
-        // Unhighlight home tab
         val homeNav = nav.findViewById<ViewGroup>(R.id.admin_nav_home)
         (homeNav?.getChildAt(0) as? ImageView)?.setColorFilter(ContextCompat.getColor(this, R.color.admin_text))
         (homeNav?.getChildAt(1) as? TextView)?.setTextColor(ContextCompat.getColor(this, R.color.admin_text))
 
-        // Highlight training tab
         val trainingNav = nav.findViewById<ViewGroup>(R.id.admin_nav_training)
         (trainingNav?.getChildAt(0) as? ImageView)?.setColorFilter(ContextCompat.getColor(this, R.color.admin_navigation_active))
         (trainingNav?.getChildAt(1) as? TextView)?.setTextColor(ContextCompat.getColor(this, R.color.admin_navigation_active))
@@ -81,14 +93,6 @@ class AdminWorkoutsActivity : AppCompatActivity() {
         }
         nav.findViewById<View>(R.id.admin_nav_profile)?.setOnClickListener {
             startActivity(Intent(this, AdminPerfilActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        }
-    }
-
-    private fun resizeText(view: View, factor: Float) {
-        if (view is TextView) {
-            view.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, view.textSize * factor)
-        } else if (view is ViewGroup) {
-            for (index in 0 until view.childCount) resizeText(view.getChildAt(index), factor)
         }
     }
 }

@@ -2,9 +2,11 @@ package com.example.myapplication.auth
 
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
+import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.firestore.FieldValue
@@ -120,6 +122,175 @@ object AuthRepository {
 
     fun sair() = auth.signOut()
 
+    fun emailAtual(): String? = auth.currentUser?.email
+
+    fun mascararEmail(email: String): String {
+        val limpo = email.trim()
+        val arroba = limpo.indexOf('@')
+        if (arroba <= 0) return limpo
+        val usuario = limpo.substring(0, arroba)
+        val dominio = limpo.substring(arroba)
+        val visiveis = when {
+            usuario.length <= 1 -> 0
+            usuario.length <= 3 -> 1
+            usuario.length <= 5 -> 2
+            else -> 4
+        }
+        val ocultos = (usuario.length - visiveis).coerceAtLeast(1)
+        return usuario.take(visiveis) + "*".repeat(ocultos) + dominio
+    }
+
+    fun recuperarSenhaPorMatricula(
+        matricula: String,
+        onSucesso: (emailMascarado: String) -> Unit,
+        onNaoEncontrada: () -> Unit,
+        onErro: (String) -> Unit
+    ) {
+        val mat = matricula.trim()
+        if (!matriculaValida(mat)) {
+            onNaoEncontrada()
+            return
+        }
+        db.collection(MATRICULAS).document(mat).get()
+            .addOnSuccessListener { doc ->
+                val email = doc.getString("email")?.trim().orEmpty()
+                if (email.isBlank()) {
+                    onNaoEncontrada()
+                    return@addOnSuccessListener
+                }
+                auth.sendPasswordResetEmail(email)
+                    .addOnSuccessListener { onSucesso(mascararEmail(email)) }
+                    .addOnFailureListener { onErro(mensagem(it)) }
+            }
+            .addOnFailureListener { onErro(mensagem(it)) }
+    }
+
+    fun carregarDadosConta(
+        onSucesso: (PerfilUsuario?) -> Unit,
+        onErro: (String) -> Unit = {}
+    ) {
+        val user = auth.currentUser ?: return onSucesso(null)
+
+        fun lerPerfil() {
+            db.collection(USERS).document(user.uid).get()
+                .addOnSuccessListener { doc ->
+                    val emailAuth = user.email.orEmpty()
+                    val emailDoc = doc.getString("email").orEmpty()
+                    val emailEfetivo = emailAuth.ifBlank { emailDoc }
+                    val matricula = doc.getString("matricula").orEmpty()
+                    if (emailAuth.isNotBlank() && !emailAuth.equals(emailDoc, ignoreCase = true)) {
+                        sincronizarEmailNoFirestore(user.uid, matricula, emailAuth)
+                    }
+                    onSucesso(
+                        PerfilUsuario(
+                            uid = user.uid,
+                            nome = doc.getString("nome").orEmpty(),
+                            email = emailEfetivo,
+                            matricula = matricula,
+                            papel = doc.getString("papel") ?: PerfilUsuario.PAPEL_ALUNO
+                        )
+                    )
+                }
+                .addOnFailureListener { onErro(mensagem(it)) }
+        }
+
+        user.reload().addOnCompleteListener { lerPerfil() }
+    }
+
+    fun alterarSenha(
+        senhaAtual: String,
+        senhaNova: String,
+        onSucesso: () -> Unit,
+        onErro: (String) -> Unit
+    ) {
+        val user = auth.currentUser
+        val email = user?.email
+        if (user == null || email.isNullOrBlank()) {
+            onErro("Faça login novamente para alterar sua senha.")
+            return
+        }
+        val credencial = EmailAuthProvider.getCredential(email, senhaAtual)
+        user.reauthenticate(credencial)
+            .addOnSuccessListener {
+                user.updatePassword(senhaNova)
+                    .addOnSuccessListener { onSucesso() }
+                    .addOnFailureListener { onErro(mensagem(it)) }
+            }
+            .addOnFailureListener { erro ->
+                if (erro is FirebaseAuthInvalidCredentialsException) {
+                    onErro("A senha atual está incorreta.")
+                } else {
+                    onErro(mensagem(erro))
+                }
+            }
+    }
+
+    fun atualizarEmail(
+        novoEmail: String,
+        senhaAtual: String? = null,
+        onSucesso: (String) -> Unit,
+        onRequerSenha: () -> Unit,
+        onErro: (String) -> Unit
+    ) {
+        val emailLimpo = novoEmail.trim()
+        val user = auth.currentUser
+        val emailAtual = user?.email
+        if (user == null || emailAtual.isNullOrBlank()) {
+            onErro("Faça login novamente para alterar seu e-mail.")
+            return
+        }
+        if (emailLimpo.equals(emailAtual, ignoreCase = true)) {
+            onErro("O novo e-mail deve ser diferente do atual.")
+            return
+        }
+
+        fun enviarVerificacao() {
+            user.verifyBeforeUpdateEmail(emailLimpo)
+                .addOnSuccessListener {
+                    onSucesso("Enviamos um link de confirmação para $emailLimpo. Confirme no seu e-mail para concluir a alteração.")
+                }
+                .addOnFailureListener { erro ->
+                    if (erro is FirebaseAuthRecentLoginRequiredException) {
+                        onRequerSenha()
+                    } else {
+                        onErro(mensagem(erro))
+                    }
+                }
+        }
+
+        if (senhaAtual != null) {
+            val credencial = EmailAuthProvider.getCredential(emailAtual, senhaAtual)
+            user.reauthenticate(credencial)
+                .addOnSuccessListener { enviarVerificacao() }
+                .addOnFailureListener { erro ->
+                    if (erro is FirebaseAuthInvalidCredentialsException) {
+                        onErro("Senha incorreta.")
+                    } else {
+                        onErro(mensagem(erro))
+                    }
+                }
+        } else {
+            enviarVerificacao()
+        }
+    }
+
+    private fun sincronizarEmailNoFirestore(
+        uid: String,
+        matricula: String,
+        novoEmail: String
+    ) {
+        val batch = db.batch()
+            .set(db.collection(USERS).document(uid), mapOf("email" to novoEmail), SetOptions.merge())
+        if (matricula.isNotBlank()) {
+            batch.set(
+                db.collection(MATRICULAS).document(matricula),
+                mapOf("uid" to uid, "email" to novoEmail),
+                SetOptions.merge()
+            )
+        }
+        batch.commit()
+    }
+
     private fun entrarComEmail(
         email: String,
         senha: String,
@@ -128,19 +299,26 @@ object AuthRepository {
     ) {
         auth.signInWithEmailAndPassword(email, senha)
             .addOnSuccessListener { resultado ->
-                val uid = resultado.user?.uid
+                val user = resultado.user
+                val uid = user?.uid
                 if (uid == null) {
                     onErro(MENSAGEM_PADRAO)
                     return@addOnSuccessListener
                 }
                 db.collection(USERS).document(uid).get()
                     .addOnSuccessListener { doc ->
+                        val emailAuth = user.email.orEmpty().ifBlank { email }
+                        val emailDoc = doc.getString("email").orEmpty()
+                        val matricula = doc.getString("matricula").orEmpty()
+                        if (!emailAuth.equals(emailDoc, ignoreCase = true)) {
+                            sincronizarEmailNoFirestore(uid, matricula, emailAuth)
+                        }
                         onSucesso(
                             PerfilUsuario(
                                 uid = uid,
                                 nome = doc.getString("nome").orEmpty(),
-                                email = doc.getString("email") ?: email,
-                                matricula = doc.getString("matricula").orEmpty(),
+                                email = emailAuth,
+                                matricula = matricula,
                                 papel = doc.getString("papel") ?: PerfilUsuario.PAPEL_ALUNO
                             )
                         )

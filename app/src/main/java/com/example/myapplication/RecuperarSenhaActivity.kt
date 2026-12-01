@@ -4,16 +4,18 @@ import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
+import com.example.myapplication.auth.AuthRepository
 
-class RecuperarSenhaActivity : com.example.myapplication.BaseActivity() {
+class RecuperarSenhaActivity : BaseActivity() {
 
     private var enviado = false
+    private var carregando = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,35 +40,52 @@ class RecuperarSenhaActivity : com.example.myapplication.BaseActivity() {
         etMatricula.doAfterTextChanged { tvErroCampo.visibility = View.GONE }
 
         btnContinuar.setOnClickListener {
+            if (carregando) return@setOnClickListener
             if (enviado) {
                 finish()
                 return@setOnClickListener
             }
             val matricula = etMatricula.text.toString().trim()
-            when {
-                // Estado: campo vazio
-                matricula.isEmpty() -> tvErroCampo.visibility = View.VISIBLE
+            if (matricula.isEmpty()) {
+                tvErroCampo.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
 
-                // Estado: matrícula não encontrada
-                // TODO: trocar este mock pela consulta real da matrícula (back-end)
-                matricula.length < 6 -> {
-                    tvTitulo.text = "Matrícula não encontrada!"
-                    tvDescricao.text = "Ops, não foi possível identificar uma conta correspondente. " +
-                            "Verifique as informações e tente novamente"
-                }
+            carregando = true
+            btnContinuar.isEnabled = false
+            btnContinuar.text = "Verificando..."
 
-                // Estado: e-mail enviado
-                else -> {
+            AuthRepository.recuperarSenhaPorMatricula(
+                matricula = matricula,
+                onSucesso = { emailMascarado ->
+                    carregando = false
+                    if (isDestroyed) return@recuperarSenhaPorMatricula
                     enviado = true
-                    val email = "luca*******@gmail.com" // TODO: vir do back-end
                     tvTitulo.text = "E-mail enviado com sucesso!"
-                    tvDescricao.text = "E-mail enviado para $email com as informações para alteração de senha"
+                    tvDescricao.text = "E-mail enviado para $emailMascarado com as informações para alteração de senha"
                     tvLabel.visibility = View.GONE
                     campo.visibility = View.GONE
                     tvErroCampo.visibility = View.GONE
+                    btnContinuar.isEnabled = true
                     btnContinuar.text = "Voltar"
+                },
+                onNaoEncontrada = {
+                    carregando = false
+                    if (isDestroyed) return@recuperarSenhaPorMatricula
+                    tvTitulo.text = "Matrícula não encontrada!"
+                    tvDescricao.text = "Ops, não foi possível identificar uma conta correspondente. " +
+                        "Verifique as informações e tente novamente"
+                    btnContinuar.isEnabled = true
+                    btnContinuar.text = "Continuar"
+                },
+                onErro = { mensagem ->
+                    carregando = false
+                    if (isDestroyed) return@recuperarSenhaPorMatricula
+                    btnContinuar.isEnabled = true
+                    btnContinuar.text = "Continuar"
+                    Toast.makeText(this, mensagem, Toast.LENGTH_LONG).show()
                 }
-            }
+            )
         }
     }
 }

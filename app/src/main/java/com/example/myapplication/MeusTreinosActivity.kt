@@ -43,6 +43,10 @@ class MeusTreinosActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        val session = DemoSession(this)
+        findViewById<TextView>(R.id.tvNome).text = session.displayName
+        findViewById<TextView>(R.id.tvMatricula).text = session.displayRegistration
+        com.example.myapplication.perfil.AvatarUi.carregar(this, findViewById(R.id.imgAvatar))
         // mostra só os treinos que o instrutor cadastrou para este aluno
         TreinosRepository.carregarTodosMeus(
             onSucesso = { treinos ->

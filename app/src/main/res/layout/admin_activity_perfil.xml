@@ -254,6 +254,7 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/admin_card_1_titulo"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Aula Funcional • 08h às 09h"
@@ -262,6 +263,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/admin_card_1_subtitulo"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -304,6 +306,7 @@
                             android:orientation="vertical">
 
                             <TextView
+                                android:id="@+id/admin_card_2_titulo"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="Yoga • 14h às 15h"
@@ -312,6 +315,7 @@
                                 android:textStyle="bold" />
 
                             <TextView
+                                android:id="@+id/admin_card_2_subtitulo"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
@@ -367,6 +371,7 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/admin_gestao_titulo"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="48 alunos em acompanhamento regular"

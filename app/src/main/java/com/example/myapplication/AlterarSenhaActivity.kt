@@ -8,13 +8,16 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
-import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.example.myapplication.auth.AuthRepository
 import com.example.myapplication.navigation.AppNavigation
-import com.example.myapplication.navigation.PendingDestination
 
 class AlterarSenhaActivity : BaseActivity() {
+
+    private var salvando = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -27,25 +30,44 @@ class AlterarSenhaActivity : BaseActivity() {
 
         val atual = findViewById<EditText>(R.id.etSenhaAtual)
         val nova = findViewById<EditText>(R.id.etSenhaNova)
+        val btnConfirmar = findViewById<AppCompatButton>(R.id.btnConfirmar)
 
         findViewById<ImageView>(R.id.olhoAtual).setOnClickListener { alternar(atual, it as ImageView) }
         findViewById<ImageView>(R.id.olhoNova).setOnClickListener { alternar(nova, it as ImageView) }
         findViewById<View>(R.id.btnVoltar).setOnClickListener { finish() }
 
-        findViewById<View>(R.id.btnConfirmar).setOnClickListener {
+        btnConfirmar.setOnClickListener {
+            if (salvando) return@setOnClickListener
             val a = atual.text.toString()
             val n = nova.text.toString()
             when {
                 a.isBlank() || n.isBlank() ->
                     Toast.makeText(this, "Preencha os dois campos", Toast.LENGTH_SHORT).show()
-                n.length < 6 ->
+                n.length < AuthRepository.SENHA_MINIMA ->
                     Toast.makeText(this, "A nova senha precisa ter ao menos 6 caracteres", Toast.LENGTH_SHORT).show()
                 n == a ->
                     Toast.makeText(this, "A nova senha deve ser diferente da atual", Toast.LENGTH_SHORT).show()
                 else -> {
-                    // TODO backend: validar senha atual e salvar a nova no servidor
-                    Toast.makeText(this, "Senha alterada com sucesso!", Toast.LENGTH_SHORT).show()
-                    finish()
+                    salvando = true
+                    btnConfirmar.isEnabled = false
+                    btnConfirmar.text = "Salvando..."
+                    AuthRepository.alterarSenha(
+                        senhaAtual = a,
+                        senhaNova = n,
+                        onSucesso = {
+                            salvando = false
+                            if (isDestroyed) return@alterarSenha
+                            Toast.makeText(this, "Senha alterada com sucesso!", Toast.LENGTH_SHORT).show()
+                            finish()
+                        },
+                        onErro = { msg ->
+                            salvando = false
+                            if (isDestroyed) return@alterarSenha
+                            btnConfirmar.isEnabled = true
+                            btnConfirmar.text = "Confirmar"
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
+                    )
                 }
             }
         }

@@ -1,7 +1,9 @@
 package com.example.myapplication.chat
 
 import com.example.myapplication.Mensagem
+import com.example.myapplication.progresso.MedidaCorporal
 import com.example.myapplication.treinos.Exercicio
+import com.example.myapplication.treinos.TreinosRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -88,5 +90,46 @@ class MoemIaServiceTest {
         val respImc = MoemIaService.responderLocal("Qual o meu IMC atual?", ctx)
         assertTrue(respImc.contains("24,5"))
         assertNotNull(MoemIaService.montarSystemInstruction(ctx))
+    }
+
+    @Test
+    fun extraiCondicoesQ1EIncluiDadosCompletosNaInstrucao() {
+        val respostasQ1 = List(10) { idx -> if (idx == 5 || idx == 6) "Sim" else "Não" }
+        val condicoes = ChatRepository.extrairCondicoesSaudeSim(respostasQ1)
+        assertEquals(2, condicoes.size)
+        assertTrue(condicoes[0].contains("Pressão arterial"))
+        assertTrue(condicoes[1].contains("Diabetes"))
+
+        val ctx = ContextoAluno(
+            nome = "Ana Paula",
+            peso = 64.5,
+            q1Respostas = respostasQ1,
+            condicoesSaudeSim = condicoes,
+            alertaSaudeQ1 = true,
+            frequenciaSemanal = 4,
+            possuiLesao = true,
+            detalhesLesao = "tendinite no ombro direito",
+            possuiDor = true,
+            detalhesDor = "lombar ao agachar",
+            fezCirurgia = true,
+            detalhesCirurgia = "menisco em 2024",
+            fuma = false,
+            ingereAlcool = false,
+            historicoMedidas = listOf(MedidaCorporal("2026-11-01", 66.0, 24.0, 26.5)),
+            execucoesRecentes = listOf(TreinosRepository.Execucao("2026-11-30", "A", listOf("Supino")))
+        )
+
+        val prompt = MoemIaService.montarSystemInstruction(ctx)
+        assertTrue(prompt.contains("Pressão arterial"))
+        assertTrue(prompt.contains("Diabetes"))
+        assertTrue(prompt.contains("tendinite no ombro direito"))
+        assertTrue(prompt.contains("lombar ao agachar"))
+        assertTrue(prompt.contains("menisco em 2024"))
+        assertTrue(prompt.contains("01/11/2026"))
+        assertTrue(prompt.contains("30/11/2026"))
+
+        val respSaude = MoemIaService.responderLocal("Quais doenças eu coloquei no questionário?", ctx)
+        assertTrue(respSaude.contains("Diabetes"))
+        assertTrue(respSaude.contains("tendinite no ombro direito"))
     }
 }
